@@ -29,15 +29,15 @@
   };
 
   const NODE_COLORS = {
-    target: '#22d3ee',
-    profile: '#10b981',
-    email: '#f59e0b',
-    name: '#94a3b8',
-    handle: '#34d399',
-    pgp: '#a855f7',
-    subreddit: '#fb923c',
-    domain: '#3b82f6',
-    android: '#ec4899',
+    target: '#8e2420',
+    profile: '#1d5c44',
+    email: '#9a5d0c',
+    name: '#6e6457',
+    handle: '#267356',
+    pgp: '#5b326c',
+    subreddit: '#b45309',
+    domain: '#1e3a5f',
+    android: '#a23b5e',
   };
 
   function esc(str) {
@@ -278,8 +278,8 @@
       state.sylvaResult = d;
       const sum = d.summary || {};
       const chips = [];
-      (sum.emails_found || []).forEach((em) => chips.push(`<span class="chip" style="color:#fbbf24">${esc(em)}</span>`));
-      (sum.handles_found || []).forEach((h) => chips.push(`<span class="chip" style="color:#34d399">@${esc(h)}</span>`));
+      (sum.emails_found || []).forEach((em) => chips.push(`<span class="chip chip-email">${esc(em)}</span>`));
+      (sum.handles_found || []).forEach((h) => chips.push(`<span class="chip chip-handle">@${esc(h)}</span>`));
       renderIntelCard(
         'Sylva Identity Summary',
         `<div class="muted">GitHub Repos: <strong>${sum.github_repos || 0}</strong> · Commit Identities: <strong>${sum.commit_identities || 0}</strong> · PGP Hits: <strong>${sum.pgp_hits || 0}</strong> · Reddit: <strong>${sum.reddit_found ? 'YES' : 'No'}</strong> · Cross-Links: <strong>${sum.cross_links || 0}</strong></div>` +
@@ -473,12 +473,12 @@
   function renderKeyValueGrid(obj) {
     if (!obj || typeof obj !== 'object') return '<div class="muted">No data</div>';
     return (
-      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px">' +
+      '<div class="kv-grid">' +
       Object.entries(obj)
         .filter(([, v]) => v !== null && v !== undefined && v !== '')
         .map(
           ([k, v]) =>
-            `<div style="background:#080c12;border:1px solid var(--border);padding:7px 9px;border-radius:7px"><div class="muted" style="font-size:11px">${esc(k)}</div><div style="font-family:var(--mono);font-size:12.5px;word-break:break-word">${esc(Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v)}</div></div>`
+            `<div class="kv-item"><div class="kv-label">${esc(k)}</div><div class="kv-val">${esc(Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v)}</div></div>`
         )
         .join('') +
       '</div>'
@@ -494,7 +494,7 @@
     }
     if (gh.emails_found && gh.emails_found.length) {
       html += `<div class="mt-sm"><strong>Discovered Emails</strong><div class="chip-list mt-sm">${gh.emails_found
-        .map((e) => `<span class="chip" style="color:#fbbf24">${esc(e)}</span>`)
+        .map((e) => `<span class="chip chip-email">${esc(e)}</span>`)
         .join('')}</div></div>`;
     }
     if (gh.commit_identities && gh.commit_identities.length) {
@@ -550,7 +550,7 @@
             .map(
               (h) =>
                 `<div class="intel-block mt-sm"><div class="hit-meta"><span class="pill pill-purple">${esc(h.provider)}</span>${h.profile_url ? `<a href="${esc(h.profile_url)}" target="_blank">Open ↗</a>` : ''}</div><div class="chip-list mt-sm">${(h.emails || [])
-                  .map((e) => `<span class="chip" style="color:#fbbf24">${esc(e)}</span>`)
+                  .map((e) => `<span class="chip chip-email">${esc(e)}</span>`)
                   .join('') || '<span class="muted">Key found (no readable UID emails)</span>'}</div></div>`
             )
             .join('')
@@ -981,43 +981,48 @@
       ctx.clearRect(0, 0, w, h);
 
       if (!nodes.length) {
-        ctx.fillStyle = '#64748b';
-        ctx.font = '14px Inter, sans-serif';
+        ctx.fillStyle = '#6e6457';
+        ctx.font = 'italic 14px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Run a Mega Pivot, Username Scan, Sylva, or SpiderDAL to visualize correlated entities.', w / 2, h / 2);
+        ctx.fillText('Run a Mega Pivot, Username Scan, Sylva, or SpiderDAL to map correlated entities on this sheet.', w / 2, h / 2);
         return;
       }
 
-      // Edges
-      ctx.lineWidth = 1.1;
+      // Edges — warm graphite ink lines
       edges.forEach((e) => {
         const hi = selected && (e.s === selected || e.t === selected);
-        ctx.strokeStyle = hi ? 'rgba(34,211,238,0.8)' : 'rgba(100,116,139,0.3)';
+        ctx.lineWidth = hi ? 1.8 : 1.05;
+        ctx.strokeStyle = hi ? 'rgba(142, 36, 32, 0.78)' : 'rgba(84, 70, 54, 0.28)';
         ctx.beginPath();
         ctx.moveTo(e.s.x, e.s.y);
         ctx.lineTo(e.t.x, e.t.y);
         ctx.stroke();
       });
 
-      // Nodes
-      ctx.font = '11px Inter, sans-serif';
+      // Nodes — stamped archival ink pins
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       nodes.forEach((n) => {
-        const col = NODE_COLORS[n.type] || '#64748b';
+        const col = NODE_COLORS[n.type] || '#6e6457';
         ctx.beginPath();
         ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         ctx.fillStyle = col;
-        ctx.shadowColor = col;
-        ctx.shadowBlur = selected === n ? 18 : n.type === 'target' ? 14 : 6;
+        ctx.shadowColor = 'rgba(42, 30, 18, 0.25)';
+        ctx.shadowBlur = selected === n ? 10 : 5;
+        ctx.shadowOffsetY = 2;
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = selected === n ? '#ffffff' : '#080b10';
-        ctx.lineWidth = selected === n ? 2.2 : 1.5;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = selected === n ? '#1c1814' : '#fffdf8';
+        ctx.lineWidth = selected === n ? 2.6 : 2;
         ctx.stroke();
 
         const lbl = n.label.length > 22 ? n.label.slice(0, 21) + '…' : n.label;
-        ctx.fillStyle = n.type === 'target' ? '#ffffff' : '#cbd5e1';
-        ctx.fillText(lbl, n.x, n.y + n.r + 13);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(251, 248, 241, 0.92)';
+        ctx.strokeText(lbl, n.x, n.y + n.r + 14);
+        ctx.fillStyle = n.type === 'target' ? '#1c1814' : '#3a332b';
+        ctx.fillText(lbl, n.x, n.y + n.r + 14);
       });
     }
 
