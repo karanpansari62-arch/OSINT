@@ -3,41 +3,28 @@
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
   const state = {
-    overview: null,
-    currentQuery: '',
-    currentType: 'username',
-    usernameResults: [],
-    pivotResults: [],
-    sylvaResult: null,
-    dalResult: null,
-    ghuntResult: null,
-    ghuntActiveMod: 'email',
-    graph: { nodes: [], edges: [] },
-    pivotES: null,
-    unES: null,
+    status: null,
+    lastModule: null,
+    lastTarget: '',
+    lastResult: null,
+    lastGraph: { nodes: [], edges: [] },
   };
 
   const VIEW_META = {
-    pivot: ['Command Center', 'One target bar — auto-pivots across Sherlock, WhatsMyName, Sylva & GHunt.'],
-    username: ['Username Recon', 'Live streaming scan across Sherlock (481) + WhatsMyName (691) sites.'],
-    sylva: ['Sylva Identity & Branch', 'GitHub commits/emails/PGP, Reddit activity, keyservers, phone & cross-links.'],
-    ghunt: ['GHunt Google Suite', 'Live SpiderDAL Digital Asset Links + Email, Gaia ID, Drive & BSSID Geolocate.'],
-    graph: ['Identity Correlation Graph', 'Drag nodes, click to inspect details, or pivot directly into a discovered entity.'],
-    directory: ['Site Directory', 'Browse & search every site definition merged from Sherlock and WhatsMyName.'],
-    cases: ['Saved Cases', 'Local SQLite investigation history with JSON, CSV & Markdown export.'],
-    settings: ['Settings & API Keys', 'Local API keys, proxy config, GHunt login guide & merged repo versions.'],
+    overview: ['Dossier Desk', 'Offensive Google Intelligence Framework — unified archival paper console for all 6 GHunt modules.'],
+    email: ['Email Lookup', 'Resolve a Google account by email — profile, Gaia ID, Chat, Google+, Play Games, Maps & Calendar.'],
+    gaia: ['Gaia ID Lookup', 'Investigate a Google account directly using its numeric Gaia ID.'],
+    drive: ['Drive Metadata', 'Inspect any Google Drive file or folder ID/URL — sharing roles, users, comments & capabilities.'],
+    geolocate: ['BSSID Geolocation', 'Triangulate coordinates and street address from a Wi-Fi BSSID or Google Geolocation JSON body.'],
+    spiderdal: ['SpiderDAL — Asset Links', 'Recursively map linked websites and Android packages via Google Digital Asset Links (no login needed).'],
+    session: ['Session / Login Manager', 'Local GHunt credentials check (~/.malfrats/ghunt/creds.m) without ever printing secret tokens.'],
+    dossiers: ['Saved Dossiers', 'Archival SQLite history with JSON, CSV & Markdown report exports.'],
   };
 
   const NODE_COLORS = {
     target: '#8e2420',
-    profile: '#1d5c44',
-    email: '#9a5d0c',
-    name: '#6e6457',
-    handle: '#267356',
-    pgp: '#5b326c',
-    subreddit: '#b45309',
-    domain: '#1e3a5f',
-    android: '#a23b5e',
+    site: '#1e3a5f',
+    package: '#a23b5e',
   };
 
   function esc(str) {
@@ -60,844 +47,455 @@
   function switchView(view) {
     $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-    const [title, sub] = VIEW_META[view] || ['OSINT Hub', ''];
+    const [title, sub] = VIEW_META[view] || ['GHunt Dossier', ''];
     $('#pageTitle').textContent = title;
     $('#pageSubtitle').textContent = sub;
-    if (view === 'graph') {
-      requestAnimationFrame(() => graphEngine.resizeAndRender());
-    } else if (view === 'directory') {
-      loadDirectory();
-    } else if (view === 'cases') {
-      loadCases();
-    } else if (view === 'ghunt') {
-      loadGhuntStatus();
-    }
+    if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
+    if (view === 'dossiers') loadDossiers();
+    if (view === 'session') loadStatus();
   }
 
   $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   $$('[data-jump]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.jump)));
 
-  function updateGraphCount() {
-    const n = state.graph.nodes.length;
-    const e = state.graph.edges.length;
-    $('#navGraphCount').textContent = n;
-    $('#graphStatsLabel').textContent = `${n} nodes · ${e} edges`;
+  function kvGrid(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    const entries = Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length));
+    if (!entries.length) return '<div class="muted">No additional fields returned.</div>';
+    return `<div class="kv-grid">${entries
+      .map(
+        ([k, v]) =>
+          `<div class="kv-item"><div class="kv-label">${esc(k.replace(/_/g, ' '))}</div><div class="kv-val">${esc(
+            Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v)
+          )}</div></div>`
+      )
+      .join('')}</div>`;
   }
 
-  function mergeGraph(newGraph) {
-    if (!newGraph) return;
-    const nmap = new Map(state.graph.nodes.map((n) => [n.id, n]));
-    (newGraph.nodes || []).forEach((n) => {
-      if (!nmap.has(n.id)) nmap.set(n.id, n);
-    });
-    const eseen = new Set(state.graph.edges.map((e) => `${e.source}|${e.target}|${e.label}`));
-    const edges = [...state.graph.edges];
-    (newGraph.edges || []).forEach((e) => {
-      const k = `${e.source}|${e.target}|${e.label}`;
-      if (!eseen.has(k)) {
-        eseen.add(k);
-        edges.push(e);
-      }
-    });
-    state.graph = { nodes: Array.from(nmap.values()), edges };
-    updateGraphCount();
-    graphEngine.setData(state.graph);
+  function rawDrawers(res) {
+    const parts = [];
+    if (res.raw) {
+      parts.push(`<details class="raw-drawer"><summary>Raw GHunt JSON Output</summary><pre>${esc(JSON.stringify(res.raw, null, 2))}</pre></details>`);
+    }
+    if (res.stdout) {
+      parts.push(`<details class="raw-drawer"><summary>GHunt Terminal Transcript</summary><pre>${esc(res.stdout)}</pre></details>`);
+    }
+    return parts.join('');
   }
 
-  function setGraph(g) {
-    state.graph = g || { nodes: [], edges: [] };
-    updateGraphCount();
-    graphEngine.setData(state.graph);
+  function renderErrorCard(res) {
+    return `<div class="card">
+      <div class="info-box">
+        <strong style="color:var(--seal)">${esc(res.error || 'GHunt returned no data')}</strong>
+        ${res.action_required ? `<div class="muted mt-sm">${esc(res.action_required)}</div>` : ''}
+      </div>
+      <div class="stack-gap mt-sm">${rawDrawers(res)}</div>
+    </div>`;
   }
 
-  // --- Load Overview ---
-  async function loadOverview() {
+  function formatBytes(bytes) {
+    if (!bytes && bytes !== 0) return '';
+    const n = Number(bytes);
+    if (!Number.isFinite(n)) return String(bytes);
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0, val = n;
+    while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+    return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  // --- Status Loader ---
+  async function loadStatus() {
     try {
-      const res = await fetch('/api/overview');
-      const data = await res.json();
-      state.overview = data;
+      const res = await fetch('/api/status');
+      const st = await res.json();
+      state.status = st;
 
-      const ue = data.username_engine;
-      $('#navSiteCount').textContent = ue.total_definitions;
-      $('#kpiTotalSites').textContent = ue.total_definitions.toLocaleString();
-      $('#kpiSiteBreakdown').textContent = `Sherlock (${ue.sherlock_count}) + WMN (${ue.wmn_count})`;
-      $('#kpiUniqueDomains').textContent = ue.unique_domains.toLocaleString();
-      $('#kpiSylva').textContent = `${data.sylva.pgp_target_count} + ${data.sylva.site_pattern_count}`;
-      $('#navCasesCount').textContent = data.cases_count;
+      $('#navVersion').textContent = `v${st.version}`;
+      $('#brandEdition').textContent = st.edition || 'Spider Edition';
+      $('#kpiVersion').textContent = `v${st.version}`;
+      $('#kpiCli').textContent = st.cli_ready ? 'FOUND' : 'MISSING';
+      $('#kpiCliPath').textContent = st.cli_binary || 'Run ./scripts/setup.sh';
+      $('#kpiSession').textContent = st.creds_complete ? 'ACTIVE' : 'NEEDED';
+      $('#kpiSessionSub').textContent = st.creds_complete
+        ? `Updated ${(st.creds_updated_at || '').slice(0, 10)}`
+        : 'Run ghunt login in terminal';
+      $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
+      $('#navDossiersCount').textContent = st.dossiers_count ?? 0;
+      $('#navSessionBadge').textContent = st.creds_complete ? 'OK' : 'LOGIN';
 
-      const ghReady = data.ghunt.creds_complete;
-      $('#kpiGhunt').textContent = ghReady ? 'READY' : 'DAL ONLY';
-      $('#kpiGhuntSub').textContent = ghReady ? 'Full Google session loaded' : 'SpiderDAL live · Login for Email/Gaia';
-      $('#navGhuntBadge').textContent = ghReady ? 'OK' : 'DAL';
-      const ghPill = $('#ghuntPill');
-      ghPill.classList.toggle('pill-green', ghReady);
-      ghPill.classList.toggle('pill-amber', !ghReady);
+      const pill = $('#sideAuthPill');
+      pill.textContent = st.creds_complete ? 'Session Active' : 'Login Needed';
+      pill.className = `pill ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
 
-      // Populate category dropdowns
-      const catOpts = ['<option value="">All Categories</option>']
-        .concat(ue.categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`))
-        .concat(['<option value="general">general (Sherlock)</option>']);
-      $('#unCategory').innerHTML = catOpts.join('');
-      $('#dirCategory').innerHTML = catOpts.join('');
-
-      // Manifest & Settings
-      const mBox = $('#manifestBox');
-      mBox.innerHTML = Object.entries(data.repos || {})
+      // Overview module cards
+      $('#overviewModules').innerHTML = (st.modules || [])
         .map(
-          ([name, info]) => `
-          <div class="intel-block">
-            <h4>${esc(name)}</h4>
-            <div class="muted"><a href="${esc(info.url)}" target="_blank">${esc(info.url)}</a></div>
-            <div class="muted mt-sm" style="margin-top:4px">Branch: <code>${esc(info.branch)}</code> · Commit: <code>${esc((info.commit || '').slice(0, 10))}</code></div>
+          (m) => `
+          <div class="module-card" data-open-mod="${esc(m.id)}">
+            <div class="module-card-top">
+              <div class="module-card-title">${esc(m.name)}</div>
+              <span class="pill ${m.ready ? 'pill-green' : 'pill-amber'}">${m.ready ? 'READY' : 'SETUP'}</span>
+            </div>
+            <div><code>${esc(m.cmd)}</code></div>
+            <div class="muted">${m.requires_login ? 'Requires Google session' : 'No login required'}</div>
           </div>`
         )
         .join('');
+      $$('[data-open-mod]').forEach((card) =>
+        card.addEventListener('click', () => switchView(card.dataset.openMod === 'login' ? 'session' : card.dataset.openMod))
+      );
 
-      applySettingsUI(data.settings || {});
+      // Session view details
+      const cp = st.creds_parts || {};
+      $('#sessionDetails').innerHTML = `
+        <div class="kv-grid">
+          <div class="kv-item"><div class="kv-label">CLI Binary</div><div class="kv-val">${esc(st.cli_binary || 'Not found')}</div></div>
+          <div class="kv-item"><div class="kv-label">Credentials File</div><div class="kv-val">${esc(st.creds_path)}</div></div>
+          <div class="kv-item"><div class="kv-label">File Exists</div><div class="kv-val">${st.creds_exists ? 'YES' : 'NO'}</div></div>
+          <div class="kv-item"><div class="kv-label">Last Updated</div><div class="kv-val">${esc(st.creds_updated_at ? st.creds_updated_at.slice(0, 19).replace('T', ' ') + ' UTC' : '—')}</div></div>
+        </div>
+        <div class="chip-list mt-sm">
+          <span class="pill ${cp.cookies ? 'pill-green' : 'pill-red'}">Cookies: ${cp.cookies ? 'OK' : 'Missing'}</span>
+          <span class="pill ${cp.osids ? 'pill-green' : 'pill-red'}">OSIDs: ${cp.osids ? 'OK' : 'Missing'}</span>
+          <span class="pill ${cp.master_token ? 'pill-green' : 'pill-red'}">Master Token: ${cp.master_token ? 'OK' : 'Missing'}</span>
+        </div>
+        <div class="muted mt-sm">Secrets inside <code>creds.m</code> are never exposed to the browser or saved to Git.</div>
+      `;
+
+      const man = st.manifest || {};
+      $('#sessionManifest').innerHTML = `
+        <div><a href="${esc(man.url || 'https://github.com/mxrch/GHunt')}" target="_blank">${esc(man.url || 'https://github.com/mxrch/GHunt.git')}</a></div>
+        <div class="mt-sm" style="margin-top:4px">Branch: <code>${esc(man.branch || 'master')}</code> · Commit: <code>${esc((man.commit || '').slice(0, 10))}</code></div>
+      `;
+
+      loadDossiers(true);
     } catch (e) {
-      toast('Failed to load overview: ' + e.message);
+      toast('Failed to fetch GHunt status: ' + e.message);
     }
   }
 
-  function applySettingsUI(s) {
-    ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_key'].forEach((k) => {
-      const el = $(`#st_${k}`);
-      if (!el) return;
-      const obj = s[k];
-      el.textContent = obj && obj.set ? `(Saved: ${obj.masked})` : '';
-    });
-    if (s.endato_name) $('#set_endato_name').value = s.endato_name;
-    if (s.proxy_url) $('#set_proxy_url').value = s.proxy_url;
-  }
+  $('#btnRefreshStatus').addEventListener('click', loadStatus);
+  $('#btnSessionRecheck').addEventListener('click', async () => {
+    await loadStatus();
+    toast('Session status refreshed.');
+  });
 
-  // --- MEGA PIVOT ---
-  function renderPivotHit(hit) {
-    const box = $('#pivotHitsList');
-    if (box.querySelector('.empty-state')) box.innerHTML = '';
-    const srcPill = hit.source === 'sherlock' ? 'pill-cyan' : 'pill-purple';
-    const item = document.createElement('div');
-    item.className = 'hit-item';
-    item.innerHTML = `
-      <div>
-        <div class="hit-title">${esc(hit.site)}</div>
-        <div class="hit-meta">
-          <span class="pill ${srcPill}">${esc(hit.source)}</span>
-          <span>${esc(hit.category || 'general')}</span>
-          <span>${hit.latency_ms}ms</span>
+  // --- Quick Dispatch Auto-Detect ---
+  $('#quickInput').addEventListener('input', () => {
+    const v = $('#quickInput').value.trim();
+    if (!v) return;
+    if (v.includes('@')) $('#quickModule').value = 'email';
+    else if (v.includes('drive.google.com') || v.includes('docs.google.com')) $('#quickModule').value = 'drive';
+    else if (/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(v)) $('#quickModule').value = 'geolocate';
+    else if (/^\d{15,25}$/.test(v)) $('#quickModule').value = 'gaia';
+    else if (v.includes('.') && !v.includes(' ')) $('#quickModule').value = 'spiderdal';
+  });
+
+  $('#btnQuickRun').addEventListener('click', () => {
+    const val = $('#quickInput').value.trim();
+    const mod = $('#quickModule').value;
+    if (!val) return toast('Enter a target first.');
+    if (mod === 'email') {
+      $('#emailInput').value = val;
+      switchView('email');
+      $('#btnRunEmail').click();
+    } else if (mod === 'gaia') {
+      $('#gaiaInput').value = val;
+      switchView('gaia');
+      $('#btnRunGaia').click();
+    } else if (mod === 'drive') {
+      $('#driveInput').value = val;
+      switchView('drive');
+      $('#btnRunDrive').click();
+    } else if (mod === 'geolocate') {
+      $('#bssidInput').value = val;
+      switchView('geolocate');
+      $('#btnRunBssid').click();
+    } else {
+      $('#dalUrl').value = val;
+      switchView('spiderdal');
+      $('#btnRunDal').click();
+    }
+  });
+  $('#quickInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#btnQuickRun').click();
+  });
+
+  // --- Render Google Profile (Email & Gaia) ---
+  function renderProfileDossier(res, mode) {
+    if (!res.ok) return renderErrorCard(res);
+    const p = res.normalized || {};
+    const initials = (p.full_name || p.email || p.gaia_id || 'G').slice(0, 2).toUpperCase();
+    const hasCustomPhoto = p.profile_photo && p.profile_photo.url && !p.profile_photo.is_default;
+    const hasCustomCover = p.cover_photo && p.cover_photo.url && !p.cover_photo.is_default;
+
+    const services = (p.activated_services || [])
+      .map((s) => `<span class="chip chip-handle">${esc(s)}</span>`)
+      .join('');
+    const userTypes = (p.user_types || [])
+      .map((u) => `<span class="pill pill-cyan">${esc(u)}</span>`)
+      .join('');
+
+    let html = `<div class="card">`;
+    if (hasCustomCover) {
+      html += `<img class="cover-strip" src="${esc(p.cover_photo.url)}" alt="Cover Photo" />`;
+    }
+    html += `
+      <div class="dossier-hero">
+        ${
+          hasCustomPhoto
+            ? `<img class="avatar-frame" src="${esc(p.profile_photo.url)}" alt="Profile Picture" />`
+            : `<div class="avatar-placeholder">${esc(initials)}</div>`
+        }
+        <div class="dossier-identity">
+          <div class="dossier-name">${esc(p.full_name || p.email || p.gaia_id || 'Google Account')}</div>
+          <div class="hit-meta">
+            ${p.email ? `<span class="chip chip-email">${esc(p.email)}</span>` : ''}
+            ${p.gaia_id ? `<span class="chip">Gaia ID: ${esc(p.gaia_id)}</span>` : ''}
+            ${userTypes}
+          </div>
+        </div>
+        <div class="filter-row">
+          ${p.gaia_id && mode === 'email' ? `<button class="btn btn-xs btn-primary" onclick="window._pivotGaia('${esc(p.gaia_id)}')">Pivot Gaia ID →</button>` : ''}
+          ${p.maps && p.maps.contrib_url ? `<a class="btn btn-xs btn-ghost" href="${esc(p.maps.contrib_url)}" target="_blank" rel="noopener">Maps Reviews ↗</a>` : ''}
         </div>
       </div>
-      <a class="btn btn-xs btn-ghost" href="${esc(hit.url)}" target="_blank" rel="noopener">Open ↗</a>
-    `;
-    box.prepend(item);
-  }
 
-  function renderIntelCard(title, html) {
-    const box = $('#pivotIntelBox');
-    if (box.querySelector('.empty-state')) box.innerHTML = '';
-    const div = document.createElement('div');
-    div.className = 'intel-block';
-    div.innerHTML = `<h4>${esc(title)}</h4>${html}`;
-    box.appendChild(div);
-  }
-
-  function stopPivot() {
-    if (state.pivotES) {
-      state.pivotES.close();
-      state.pivotES = null;
-    }
-    $('#btnRunPivot').classList.remove('hidden');
-    $('#btnStopPivot').classList.add('hidden');
-  }
-
-  $('#btnStopPivot').addEventListener('click', () => {
-    stopPivot();
-    $('#pivotStatus').textContent = 'Stopped by user.';
-  });
-
-  $('#btnRunPivot').addEventListener('click', () => {
-    const q = $('#pivotInput').value.trim();
-    if (!q) return toast('Enter a username, email, domain, or phone number.');
-    stopPivot();
-
-    state.currentQuery = q;
-    state.pivotResults = [];
-    state.sylvaResult = null;
-    state.dalResult = null;
-    state.ghuntResult = null;
-    setGraph({ nodes: [], edges: [] });
-
-    $('#pivotHitsList').innerHTML = '<div class="empty-state">Scanning...</div>';
-    $('#pivotIntelBox').innerHTML = '';
-    $('#pivotHitCount').textContent = '0';
-    $('#pivotProgressWrap').classList.remove('hidden');
-    $('#pivotProgressBar').style.width = '0%';
-    $('#btnRunPivot').classList.add('hidden');
-    $('#btnStopPivot').classList.remove('hidden');
-
-    const limit = $('#pivotLimit').value;
-    const nsfw = $('#pivotNsfw').checked;
-    const params = new URLSearchParams({ query: q, include_nsfw: nsfw, username_limit: limit });
-    const es = new EventSource(`/api/pivot/stream?${params}`);
-    state.pivotES = es;
-
-    es.addEventListener('start', (ev) => {
-      const d = JSON.parse(ev.data);
-      state.currentType = d.detected_type;
-      $('#pivotStatus').textContent = `Detected: ${d.detected_type.toUpperCase()} — orchestrating all engines...`;
-    });
-    es.addEventListener('phase', (ev) => {
-      const d = JSON.parse(ev.data);
-      $('#pivotStatus').textContent = d.message;
-    });
-    es.addEventListener('username_result', (ev) => {
-      const hit = JSON.parse(ev.data);
-      const { scanned, total } = hit.progress || { scanned: 0, total: 1 };
-      $('#pivotProgressBar').style.width = `${Math.round((scanned / Math.max(1, total)) * 100)}%`;
-      if (hit.status === 'found') {
-        state.pivotResults.push(hit);
-        state.usernameResults.push(hit);
-        $('#pivotHitCount').textContent = state.pivotResults.length;
-        renderPivotHit(hit);
-      }
-    });
-    es.addEventListener('phone', (ev) => {
-      const d = JSON.parse(ev.data);
-      renderIntelCard('Phone Intelligence', renderKeyValueGrid(d));
-    });
-    es.addEventListener('domain', (ev) => {
-      const d = JSON.parse(ev.data);
-      renderIntelCard('Domain Breakdown (tldextract)', renderKeyValueGrid(d));
-    });
-    es.addEventListener('ghunt', (ev) => {
-      const d = JSON.parse(ev.data);
-      state.ghuntResult = d;
-      renderIntelCard('GHunt Email Module', d.ok ? `<pre>${esc(JSON.stringify(d.data || d.stdout, null, 2))}</pre>` : `<div class="muted">${esc(d.error)} — ${esc(d.action_required || '')}</div>`);
-    });
-    es.addEventListener('sylva', (ev) => {
-      const d = JSON.parse(ev.data);
-      state.sylvaResult = d;
-      const sum = d.summary || {};
-      const chips = [];
-      (sum.emails_found || []).forEach((em) => chips.push(`<span class="chip chip-email">${esc(em)}</span>`));
-      (sum.handles_found || []).forEach((h) => chips.push(`<span class="chip chip-handle">@${esc(h)}</span>`));
-      renderIntelCard(
-        'Sylva Identity Summary',
-        `<div class="muted">GitHub Repos: <strong>${sum.github_repos || 0}</strong> · Commit Identities: <strong>${sum.commit_identities || 0}</strong> · PGP Hits: <strong>${sum.pgp_hits || 0}</strong> · Reddit: <strong>${sum.reddit_found ? 'YES' : 'No'}</strong> · Cross-Links: <strong>${sum.cross_links || 0}</strong></div>` +
-          (chips.length ? `<div class="chip-list mt-sm">${chips.join('')}</div>` : '')
-      );
-      if (d.patterns && d.patterns.discovered && d.patterns.discovered.length) {
-        renderIntelCard(
-          'Extracted Cross-Links (site_patterns.json)',
-          d.patterns.discovered
-            .map((l) => `<div class="hit-meta"><span class="pill pill-green">${esc(l.platform)}</span> <a href="${esc(l.url)}" target="_blank">${esc(l.identifier || l.url)}</a></div>`)
-            .join('')
-        );
-      }
-    });
-    es.addEventListener('spiderdal', (ev) => {
-      const d = JSON.parse(ev.data);
-      state.dalResult = d;
-      renderIntelCard(
-        'GHunt SpiderDAL (Digital Asset Links)',
-        `<div class="muted">Sites: <strong>${(d.sites || []).length}</strong> · Android Packages: <strong>${(d.packages || []).length}</strong></div>` +
-          (d.packages || []).slice(0, 8).map((p) => `<div class="hit-meta"><span class="pill pill-cyan">APK</span> ${esc(p.package_name)}</div>`).join('')
-      );
-    });
-    es.addEventListener('done', (ev) => {
-      const d = JSON.parse(ev.data);
-      if (d.graph) setGraph(d.graph);
-      const s = d.summary || {};
-      $('#pivotStatus').textContent = `Complete — ${s.profiles_found ?? state.pivotResults.length} profiles, ${s.emails_found ?? 0} emails, ${s.graph_nodes ?? state.graph.nodes.length} graph nodes.`;
-      stopPivot();
-      if ($('#pivotHitsList').querySelector('.empty-state')) {
-        $('#pivotHitsList').innerHTML = '<div class="empty-state">No profile hits found for this target.</div>';
-      }
-    });
-    es.onerror = () => {
-      stopPivot();
-      $('#pivotStatus').textContent = 'Stream ended or encountered an error.';
-    };
-  });
-
-  $('#pivotInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') $('#btnRunPivot').click();
-  });
-
-  // --- USERNAME RECON (SHERLOCK + WHATSMYNAME) ---
-  function stopUsername() {
-    if (state.unES) {
-      state.unES.close();
-      state.unES = null;
-    }
-    $('#btnRunUsername').classList.remove('hidden');
-    $('#btnStopUsername').classList.add('hidden');
-  }
-
-  function renderUsernameTable() {
-    const sf = $('#unStatusFilter').value;
-    const tf = $('#unTextFilter').value.trim().toLowerCase();
-    const rows = state.usernameResults.filter((r) => {
-      if (sf !== 'all' && r.status !== sf) return false;
-      if (tf && !`${r.site} ${r.domain} ${r.category}`.toLowerCase().includes(tf)) return false;
-      return true;
-    });
-    const body = $('#unResultsBody');
-    if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="7" class="empty-cell">No matching results yet.</td></tr>';
-      return;
-    }
-    body.innerHTML = rows
-      .map((r) => {
-        const stPill =
-          r.status === 'found'
-            ? '<span class="pill pill-green">FOUND</span>'
-            : r.status === 'error'
-            ? `<span class="pill pill-amber">${esc(r.detail || 'ERROR')}</span>`
-            : r.status === 'illegal'
-            ? '<span class="pill">SKIP</span>'
-            : '<span class="pill">MISS</span>';
-        const srcPill = r.source === 'sherlock' ? 'pill-cyan' : 'pill-purple';
-        return `<tr>
-          <td>${stPill}</td>
-          <td><span class="pill ${srcPill}">${esc(r.source)}</span></td>
-          <td><strong>${esc(r.site)}</strong></td>
-          <td class="muted">${esc(r.category || 'general')}</td>
-          <td><code>${r.http_status ?? '—'}</code></td>
-          <td class="muted">${r.latency_ms}ms</td>
-          <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></td>
-        </tr>`;
-      })
-      .join('');
-  }
-
-  $('#unStatusFilter').addEventListener('change', renderUsernameTable);
-  $('#unTextFilter').addEventListener('input', renderUsernameTable);
-  $('#btnStopUsername').addEventListener('click', stopUsername);
-
-  $('#btnRunUsername').addEventListener('click', () => {
-    const username = $('#unInput').value.trim();
-    if (!username) return toast('Enter a username.');
-    stopUsername();
-
-    state.currentQuery = username;
-    state.currentType = 'username';
-    state.usernameResults = [];
-    let found = 0, missing = 0, errors = 0;
-
-    $('#unProgressWrap').classList.remove('hidden');
-    $('#unProgressBar').style.width = '0%';
-    $('#unStatFound').textContent = '0';
-    $('#unStatMissing').textContent = '0';
-    $('#unStatError').textContent = '0';
-    $('#unStatTime').textContent = '0s';
-    $('#btnRunUsername').classList.add('hidden');
-    $('#btnStopUsername').classList.remove('hidden');
-    renderUsernameTable();
-
-    const params = new URLSearchParams({
-      username,
-      source: $('#unSource').value,
-      categories: $('#unCategory').value,
-      include_nsfw: $('#unNsfw').checked,
-      deduplicate: $('#unDedup').checked,
-      concurrency: $('#unConcurrency').value || '35',
-    });
-    const lim = $('#unLimit').value.trim();
-    if (lim) params.set('limit', lim);
-
-    const es = new EventSource(`/api/scan/username/stream?${params}`);
-    state.unES = es;
-
-    es.addEventListener('start', (ev) => {
-      const d = JSON.parse(ev.data);
-      $('#unStatScanned').textContent = `0/${d.total}`;
-    });
-    es.addEventListener('result', (ev) => {
-      const r = JSON.parse(ev.data);
-      state.usernameResults.push(r);
-      if (r.status === 'found') found++;
-      else if (r.status === 'error') errors++;
-      else missing++;
-      const { scanned, total } = r.progress || { scanned: 0, total: 1 };
-      $('#unStatScanned').textContent = `${scanned}/${total}`;
-      $('#unStatFound').textContent = found;
-      $('#unStatMissing').textContent = missing;
-      $('#unStatError').textContent = errors;
-      $('#unProgressBar').style.width = `${Math.round((scanned / Math.max(1, total)) * 100)}%`;
-      if (r.status === 'found' || scanned % 12 === 0 || scanned === total) renderUsernameTable();
-    });
-    es.addEventListener('done', (ev) => {
-      const d = JSON.parse(ev.data);
-      $('#unStatTime').textContent = `${d.duration_s}s`;
-      renderUsernameTable();
-      // Merge found profiles into graph
-      const rootId = `target:${username.toLowerCase()}`;
-      const nodes = [{ id: rootId, label: username, type: 'target', source: 'username' }];
-      const edges = [];
-      state.usernameResults
-        .filter((r) => r.status === 'found')
-        .slice(0, 70)
-        .forEach((h) => {
-          const nid = `profile:${h.domain || h.site}:${h.source}`;
-          nodes.push({ id: nid, label: h.site, type: 'profile', source: h.source, url: h.url });
-          edges.push({ source: rootId, target: nid, label: `found (${h.source})` });
-        });
-      mergeGraph({ nodes, edges });
-      stopUsername();
-      toast(`Scan finished: ${d.found} profiles found in ${d.duration_s}s`);
-    });
-    es.onerror = () => stopUsername();
-  });
-
-  $('#btnUnExtractPatterns').addEventListener('click', async () => {
-    const urls = state.usernameResults.filter((r) => r.status === 'found' && r.url).map((r) => r.url);
-    if (!urls.length) return toast('Run a username scan first to extract cross-links.');
-    toast(`Checking ${Math.min(urls.length, 40)} found profiles with Sylva site_patterns.json...`);
-    const res = await fetch('/api/scan/sylva', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: state.currentQuery || urls[0], mode: 'patterns', urls }),
-    });
-    const data = await res.json();
-    if (data.graph) mergeGraph(data.graph);
-    const count = (data.data && data.data.discovered ? data.data.discovered.length : 0);
-    toast(`Sylva extracted ${count} cross-linked accounts!`);
-    if (count) {
-      state.sylvaResult = data.data;
-      switchView('sylva');
-      renderSylvaOutput('patterns', data.data);
-    }
-  });
-
-  // --- SYLVA ---
-  function renderKeyValueGrid(obj) {
-    if (!obj || typeof obj !== 'object') return '<div class="muted">No data</div>';
-    return (
-      '<div class="kv-grid">' +
-      Object.entries(obj)
-        .filter(([, v]) => v !== null && v !== undefined && v !== '')
-        .map(
-          ([k, v]) =>
-            `<div class="kv-item"><div class="kv-label">${esc(k)}</div><div class="kv-val">${esc(Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : v)}</div></div>`
-        )
-        .join('') +
-      '</div>'
-    );
-  }
-
-  function renderSylvaGithub(gh) {
-    if (!gh) return '';
-    let html = `<div class="card"><h4>GitHub Intelligence</h4>`;
-    if (gh.error) html += `<div class="pill pill-amber mb-sm">${esc(gh.error)}</div>`;
-    if (gh.profile) {
-      html += renderKeyValueGrid(gh.profile);
-    }
-    if (gh.emails_found && gh.emails_found.length) {
-      html += `<div class="mt-sm"><strong>Discovered Emails</strong><div class="chip-list mt-sm">${gh.emails_found
-        .map((e) => `<span class="chip chip-email">${esc(e)}</span>`)
-        .join('')}</div></div>`;
-    }
-    if (gh.commit_identities && gh.commit_identities.length) {
-      html += `<div class="mt-sm"><strong>Commit Author Identities (${gh.commit_identities.length})</strong><div class="table-wrap mt-sm"><table><thead><tr><th>Name</th><th>Email</th><th>Repo</th><th>Type</th></tr></thead><tbody>${gh.commit_identities
-        .map(
-          (c) =>
-            `<tr><td>${esc(c.name)}</td><td><code>${esc(c.email)}</code></td><td class="muted">${esc(c.repo)}</td><td>${c.is_noreply ? '<span class="pill">noreply</span>' : '<span class="pill pill-amber">DIRECT</span>'}</td></tr>`
-        )
-        .join('')}</tbody></table></div></div>`;
-    }
-    if (gh.repos && gh.repos.length) {
-      html += `<div class="mt-sm"><strong>Recent Repositories</strong><div class="chip-list mt-sm">${gh.repos
-        .map((r) => `<a class="chip" href="${esc(r.html_url)}" target="_blank">${esc(r.name)} (${r.stars}★)</a>`)
-        .join('')}</div></div>`;
-    }
-    html += '</div>';
-    return html;
-  }
-
-  function renderSylvaReddit(rd) {
-    if (!rd || rd.skipped) return '';
-    let html = `<div class="card"><h4>Reddit Intelligence</h4>`;
-    if (rd.error) html += `<div class="pill pill-amber mb-sm">${esc(rd.error)}</div>`;
-    if (!rd.found) {
-      html += `<div class="muted">No public Reddit profile found for <code>${esc(rd.username)}</code>.</div></div>`;
-      return html;
-    }
-    if (rd.profile) html += renderKeyValueGrid(rd.profile);
-    if (rd.top_subreddits && rd.top_subreddits.length) {
-      html += `<div class="mt-sm"><strong>Active Subreddits</strong><div class="chip-list mt-sm">${rd.top_subreddits
-        .map((s) => `<span class="chip">r/${esc(s.subreddit)} (${s.count})</span>`)
-        .join('')}</div></div>`;
-    }
-    if (rd.recent_comments && rd.recent_comments.length) {
-      html += `<div class="mt-sm stack-gap">${rd.recent_comments
-        .slice(0, 5)
-        .map(
-          (c) =>
-            `<div class="intel-block"><div class="hit-meta"><span class="pill pill-purple">r/${esc(c.subreddit)}</span><a href="${esc(c.url)}" target="_blank">Permalink ↗</a></div><div style="margin-top:4px">${esc(c.body)}</div></div>`
-        )
-        .join('')}</div>`;
-    }
-    html += '</div>';
-    return html;
-  }
-
-  function renderSylvaPgp(pgp) {
-    if (!pgp) return '';
-    const hits = pgp.hits || [];
-    return `<div class="card"><h4>PGP Keyserver Hits (${hits.length} / ${pgp.targets_checked || 0} targets)</h4>${
-      hits.length
-        ? hits
-            .map(
-              (h) =>
-                `<div class="intel-block mt-sm"><div class="hit-meta"><span class="pill pill-purple">${esc(h.provider)}</span>${h.profile_url ? `<a href="${esc(h.profile_url)}" target="_blank">Open ↗</a>` : ''}</div><div class="chip-list mt-sm">${(h.emails || [])
-                  .map((e) => `<span class="chip chip-email">${esc(e)}</span>`)
-                  .join('') || '<span class="muted">Key found (no readable UID emails)</span>'}</div></div>`
-            )
-            .join('')
-        : '<div class="muted">No public PGP keys matched this query.</div>'
-    }</div>`;
-  }
-
-  function renderSylvaOutput(mode, d) {
-    const out = $('#sylvaOutput');
-    if (mode === 'github') out.innerHTML = renderSylvaGithub(d);
-    else if (mode === 'reddit') out.innerHTML = renderSylvaReddit(d);
-    else if (mode === 'pgp') out.innerHTML = renderSylvaPgp(d);
-    else if (mode === 'phone') out.innerHTML = `<div class="card"><h4>Phone Number Intelligence</h4>${renderKeyValueGrid(d)}</div>`;
-    else if (mode === 'domain') out.innerHTML = `<div class="card"><h4>Domain / TLD Parser</h4>${renderKeyValueGrid(d)}</div>`;
-    else if (mode === 'patterns') {
-      const links = d.discovered || [];
-      out.innerHTML = `<div class="card"><h4>Extracted Cross-Platform Links (${links.length} from ${d.checked || 0} pages)</h4>${
-        links.length
-          ? `<div class="table-wrap mt-sm"><table><thead><tr><th>Found On</th><th>Platform</th><th>Identifier</th><th>URL</th></tr></thead><tbody>${links
-              .map((l) => `<tr><td>${esc(l.source_platform)}</td><td><span class="pill pill-green">${esc(l.platform)}</span></td><td><code>${esc(l.identifier)}</code></td><td><a href="${esc(l.url)}" target="_blank">${esc(l.url)}</a></td></tr>`)
-              .join('')}</tbody></table></div>`
-          : '<div class="muted">No matching cross-links discovered on those pages.</div>'
-      }</div>`;
-    } else {
-      // branch
-      out.innerHTML =
-        `<div class="card"><h4>Branch Summary</h4>${renderKeyValueGrid(d.summary || {})}</div>` +
-        renderSylvaGithub(d.github) +
-        renderSylvaPgp(d.pgp) +
-        renderSylvaReddit(d.reddit);
-    }
-  }
-
-  $('#btnRunSylva').addEventListener('click', async () => {
-    const query = $('#sylvaInput').value.trim();
-    const mode = $('#sylvaMode').value;
-    if (!query) return toast('Enter a query for Sylva.');
-    state.currentQuery = query;
-    const btn = $('#btnRunSylva');
-    btn.disabled = true;
-    btn.textContent = 'Running...';
-    $('#sylvaOutput').innerHTML = '<div class="card empty-state">Querying Sylva modules...</div>';
-    try {
-      const res = await fetch('/api/scan/sylva', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          query,
-          mode,
-          depth: Number($('#sylvaDepth').value || 1),
-          region: $('#sylvaRegion').value.trim() || 'IN',
-        }),
-      });
-      const json = await res.json();
-      state.sylvaResult = json.data;
-      if (json.graph) mergeGraph(json.graph);
-      renderSylvaOutput(mode, json.data);
-    } catch (e) {
-      $('#sylvaOutput').innerHTML = `<div class="card pill-red">Error: ${esc(e.message)}</div>`;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Run Sylva';
-    }
-  });
-
-  // --- GHUNT ---
-  async function loadGhuntStatus() {
-    const res = await fetch('/api/scan/ghunt/status');
-    const st = await res.json();
-    const authPill = $('#ghuntAuthPill');
-    authPill.textContent = st.creds_complete ? 'Authenticated' : 'Session Needed';
-    authPill.className = `pill ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
-
-    const modHtml = (st.modules || [])
-      .map(
-        (m) =>
-          `<div class="chip">${m.ready ? '🟢' : '🟡'} ${esc(m.name)}</div>`
-      )
-      .join('');
-    $('#ghuntStatusBody').innerHTML = `
-      <div class="chip-list">${modHtml}</div>
-      <div class="muted mt-sm">
-        Repo merged: <code>${st.repo_merged ? 'YES' : 'NO'}</code> ·
-        Deps ready: <code>${st.deps_ready ? 'YES' : 'Missing: ' + esc(st.missing_deps.join(', '))}</code> ·
-        Credentials: <code>${st.creds_complete ? 'LOADED' : 'Not configured (' + esc(st.creds_path) + ')'}</code>
+      <div class="kv-grid">
+        <div class="kv-item"><div class="kv-label">Last Profile Edit</div><div class="kv-val">${esc(p.last_updated || 'Not reported')}</div></div>
+        <div class="kv-item"><div class="kv-label">Containers</div><div class="kv-val">${esc((p.containers || []).join(', ') || 'PROFILE')}</div></div>
+        <div class="kv-item"><div class="kv-label">Chat Entity Type</div><div class="kv-val">${esc((p.chat_data && p.chat_data.entity_type) || '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Chat Customer ID</div><div class="kv-val">${esc((p.chat_data && p.chat_data.customer_id) || 'Not found')}</div></div>
+        <div class="kv-item"><div class="kv-label">Enterprise User</div><div class="kv-val">${p.gplus_data && p.gplus_data.is_enterprise_user ? 'YES' : 'No'}</div></div>
+        <div class="kv-item"><div class="kv-label">Profile Photo</div><div class="kv-val">${hasCustomPhoto ? 'Custom' : 'Default'}</div></div>
       </div>
-    `;
-  }
-  $('#btnRefreshGhunt').addEventListener('click', loadGhuntStatus);
 
-  const GHUNT_LABELS = {
-    email: ['Target Google Email Address', 'target@gmail.com'],
-    gaia: ['Target Gaia ID', '1049823489023489023'],
-    drive: ['Google Drive File or Folder ID', '1N__vVu4c9fCt4EHxfthUNzVOs_tp8l6tHcMBnpOZv_M'],
-    geolocate: ['Wi-Fi BSSID (MAC Address)', '30:86:2d:c4:29:d0'],
+      ${services ? `<div class="mt-sm"><h4>Activated Google Services</h4><div class="chip-list">${services}</div></div>` : ''}
+    </div>`;
+
+    // Play Games
+    if (p.play_games) {
+      html += `<div class="card"><h4>Google Play Games Profile</h4>${kvGrid(p.play_games)}</div>`;
+    }
+
+    // Maps Stats
+    if (p.maps && p.maps.stats) {
+      html += `<div class="card"><h4>Google Maps Contributor Stats</h4>${kvGrid(p.maps.stats)}</div>`;
+    }
+
+    // Calendar
+    if (p.calendar) {
+      const calDet = p.calendar.details || {};
+      const calEvs = (p.calendar.events && p.calendar.events.items) || [];
+      html += `<div class="card"><h4>Public Google Calendar</h4>${kvGrid(calDet)}`;
+      if (calEvs.length) {
+        html += `<div class="table-wrap mt-sm"><table><thead><tr><th>Summary</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>${calEvs
+          .map(
+            (ev) =>
+              `<tr><td><strong>${esc(ev.summary || 'Untitled')}</strong></td><td><code>${esc(ev.start && (ev.start.dateTime || ev.start.date) || '')}</code></td><td><code>${esc(ev.end && (ev.end.dateTime || ev.end.date) || '')}</code></td><td>${esc(ev.status || '')}</td></tr>`
+          )
+          .join('')}</tbody></table></div>`;
+      } else {
+        html += `<div class="muted mt-sm">Public calendar found, no recent events listed.</div>`;
+      }
+      html += `</div>`;
+    }
+
+    html += rawDrawers(res);
+    return html;
+  }
+
+  window._pivotGaia = (gid) => {
+    $('#gaiaInput').value = gid;
+    switchView('gaia');
+    $('#btnRunGaia').click();
   };
 
-  $$('#ghuntTabs .tab').forEach((t) => {
-    t.addEventListener('click', () => {
-      $$('#ghuntTabs .tab').forEach((x) => x.classList.remove('active'));
-      t.classList.add('active');
-      state.ghuntActiveMod = t.dataset.ghuntMod;
-      const [lbl, ph] = GHUNT_LABELS[state.ghuntActiveMod];
-      $('#ghuntInputLabel').textContent = lbl;
-      $('#ghuntInput').placeholder = ph;
-    });
-  });
-
-  $('#btnRunDal').addEventListener('click', async () => {
-    const url = $('#dalUrl').value.trim() || null;
-    const pkg = $('#dalPkg').value.trim() || null;
-    const fp = $('#dalFp').value.trim() || null;
-    if (!url && !(pkg && fp)) return toast('Enter a domain/URL OR both Android package & SHA256 fingerprint.');
-    $('#dalOutput').innerHTML = '<div class="muted">Spidering Google Digital Asset Links...</div>';
+  async function runPostLookup(endpoint, payload, outEl, btn, busyText, idleText, renderer, moduleName, targetLabel) {
+    btn.disabled = true;
+    btn.textContent = busyText;
+    outEl.innerHTML = `<div class="card empty-state">Executing <code>ghunt ${esc(moduleName)}</code>…</div>`;
     try {
-      const res = await fetch('/api/scan/ghunt/spiderdal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, package: pkg, fingerprint: fp, strict: $('#dalStrict').checked }),
-      });
-      const json = await res.json();
-      const d = json.data || {};
-      state.dalResult = d;
-      if (json.graph) mergeGraph(json.graph);
-      if (d.error) {
-        $('#dalOutput').innerHTML = `<div class="pill pill-red">${esc(d.error)}</div>`;
-        return;
-      }
-      const sites = d.sites || [];
-      const pkgs = d.packages || [];
-      $('#dalOutput').innerHTML = `
-        <div class="muted">Scanned <strong>${d.total_scanned}</strong> assets across <strong>${d.rounds}</strong> rounds → <strong>${sites.length}</strong> sites, <strong>${pkgs.length}</strong> Android apps.</div>
-        ${sites.length ? `<div class="chip-list mt-sm">${sites.map((s) => `<a class="chip" href="${esc(s.site)}" target="_blank">${esc(s.site)}</a>`).join('')}</div>` : ''}
-        ${pkgs.length ? `<div class="stack-gap mt-sm">${pkgs.map((p) => `<div class="intel-block"><strong>${esc(p.package_name)}</strong><div class="muted" style="word-break:break-all;font-family:var(--mono);font-size:11px">${esc(p.fingerprint)}</div></div>`).join('')}</div>` : ''}
-      `;
-    } catch (e) {
-      $('#dalOutput').innerHTML = `<div class="pill pill-red">${esc(e.message)}</div>`;
-    }
-  });
-
-  $('#btnRunGhuntMod').addEventListener('click', async () => {
-    const val = $('#ghuntInput').value.trim();
-    if (!val) return toast('Enter a target value.');
-    const mod = state.ghuntActiveMod;
-    const payload = mod === 'geolocate' ? { bssid: val } : { target: val };
-    $('#ghuntModOutput').innerHTML = '<div class="muted">Executing GHunt...</div>';
-    try {
-      const res = await fetch(`/api/scan/ghunt/${mod}`, {
+      const r = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const d = await res.json();
-      state.ghuntResult = d;
-      if (d.ok) {
-        $('#ghuntModOutput').innerHTML = `<pre>${esc(JSON.stringify(d.data || d.stdout, null, 2))}</pre>`;
-      } else {
-        $('#ghuntModOutput').innerHTML = `
-          <div class="info-box">
-            <strong>${esc(d.error || 'GHunt failed')}</strong>
-            <div class="muted mt-sm">${esc(d.action_required || d.stderr || '')}</div>
-          </div>`;
-      }
+      const data = await r.json();
+      state.lastModule = moduleName;
+      state.lastTarget = targetLabel;
+      state.lastResult = data;
+      state.lastGraph = data.graph || { nodes: [], edges: [] };
+      outEl.innerHTML = renderer(data);
     } catch (e) {
-      $('#ghuntModOutput').innerHTML = `<div class="pill pill-red">${esc(e.message)}</div>`;
+      outEl.innerHTML = `<div class="card"><div class="info-box"><strong style="color:var(--seal)">Request failed:</strong> ${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = idleText;
     }
-  });
-
-  // --- SITE DIRECTORY ---
-  let dirTimer = null;
-  async function loadDirectory() {
-    const params = new URLSearchParams({
-      source: $('#dirSource').value,
-      category: $('#dirCategory').value,
-      search: $('#dirSearch').value.trim(),
-      limit: '150',
-    });
-    const res = await fetch(`/api/sites?${params}`);
-    const d = await res.json();
-    $('#dirTotalLabel').textContent = `Showing ${d.items.length} of ${d.total.toLocaleString()} definitions`;
-    $('#dirBody').innerHTML = d.items
-      .map(
-        (s) => `<tr>
-          <td><span class="pill ${s.source === 'sherlock' ? 'pill-cyan' : 'pill-purple'}">${esc(s.source)}</span></td>
-          <td><strong>${esc(s.name)}</strong></td>
-          <td class="muted">${esc(s.domain)}</td>
-          <td>${esc(s.category)}</td>
-          <td><code>${esc((s.known || []).slice(0, 2).join(', ') || '—')}</code></td>
-          <td>${s.is_nsfw ? '<span class="pill pill-red">NSFW</span>' : s.valid ? '<span class="pill pill-green">Active</span>' : '<span class="pill">Archived</span>'}</td>
-        </tr>`
-      )
-      .join('');
-  }
-  $('#dirSearch').addEventListener('input', () => {
-    clearTimeout(dirTimer);
-    dirTimer = setTimeout(loadDirectory, 200);
-  });
-  $('#dirSource').addEventListener('change', loadDirectory);
-  $('#dirCategory').addEventListener('change', loadDirectory);
-
-  // --- CASES & EXPORTS ---
-  async function loadCases() {
-    const res = await fetch('/api/cases');
-    const d = await res.json();
-    const list = d.cases || [];
-    $('#navCasesCount').textContent = list.length;
-    if (!list.length) {
-      $('#casesList').innerHTML = '<div class="empty-state">No saved cases yet.</div>';
-      return;
-    }
-    $('#casesList').innerHTML = list
-      .map(
-        (c) => `
-        <div class="case-card">
-          <div>
-            <div class="hit-title">${esc(c.title)}</div>
-            <div class="hit-meta">
-              <span class="pill pill-cyan">${esc(c.query_type)}</span>
-              <code>${esc(c.query)}</code>
-              <span>${esc((c.created_at || '').slice(0, 19).replace('T', ' '))}</span>
-            </div>
-          </div>
-          <div class="filter-row">
-            <button class="btn btn-xs btn-ghost" onclick="window._loadCase('${c.id}')">Load</button>
-            <a class="btn btn-xs btn-ghost" href="/api/cases/${c.id}/export?fmt=json">JSON</a>
-            <a class="btn btn-xs btn-ghost" href="/api/cases/${c.id}/export?fmt=csv">CSV</a>
-            <a class="btn btn-xs btn-ghost" href="/api/cases/${c.id}/export?fmt=md">MD</a>
-            <button class="btn btn-xs btn-danger" onclick="window._delCase('${c.id}')">Delete</button>
-          </div>
-        </div>`
-      )
-      .join('');
   }
 
-  window._loadCase = async (id) => {
-    const res = await fetch(`/api/cases/${id}`);
-    const c = await res.json();
-    state.currentQuery = c.query;
-    state.currentType = c.query_type;
-    if (c.graph) setGraph(c.graph);
-    if (c.results && c.results.usernameResults) {
-      state.usernameResults = c.results.usernameResults;
-      renderUsernameTable();
+  // --- Email Handler ---
+  $('#btnRunEmail').addEventListener('click', () => {
+    const target = $('#emailInput').value.trim();
+    if (!target) return toast('Enter an email address.');
+    runPostLookup('/api/ghunt/email', { target }, $('#emailOutput'), $('#btnRunEmail'), 'Hunting…', 'Run Email Lookup', (r) => renderProfileDossier(r, 'email'), 'email', target);
+  });
+  $('#emailInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunEmail').click(); });
+
+  // --- Gaia Handler ---
+  $('#btnRunGaia').addEventListener('click', () => {
+    const target = $('#gaiaInput').value.trim();
+    if (!target) return toast('Enter a Gaia ID.');
+    runPostLookup('/api/ghunt/gaia', { target }, $('#gaiaOutput'), $('#btnRunGaia'), 'Hunting…', 'Run Gaia Lookup', (r) => renderProfileDossier(r, 'gaia'), 'gaia', target);
+  });
+  $('#gaiaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunGaia').click(); });
+
+  // --- Drive Renderer & Handler ---
+  function renderDriveDossier(res) {
+    if (!res.ok) return renderErrorCard(res);
+    const d = res.normalized || {};
+    const isFolder = d.mime_type === 'application/vnd.google-apps.folder';
+    const anyonePerm = (d.permissions || []).find((x) => x.id === 'anyoneWithLink');
+
+    let html = `<div class="card">
+      <div class="card-head">
+        <h3>${isFolder ? '📁' : '📄'} ${esc(d.title || d.id)}</h3>
+        <div class="filter-row">
+          ${anyonePerm ? `<span class="pill pill-amber">Shared via Link: ${esc((anyonePerm.role || '').toUpperCase())}</span>` : ''}
+          ${d.alternate_link ? `<a class="btn btn-xs btn-ghost" href="${esc(d.alternate_link)}" target="_blank" rel="noopener">Open in Drive ↗</a>` : ''}
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv-item"><div class="kv-label">${isFolder ? 'Folder ID' : 'File ID'}</div><div class="kv-val">${esc(d.id)}</div></div>
+        <div class="kv-item"><div class="kv-label">MIME Type</div><div class="kv-val">${esc(d.mime_type)}</div></div>
+        <div class="kv-item"><div class="kv-label">Size</div><div class="kv-val">${esc(d.file_size ? formatBytes(d.file_size) : '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">MD5 Checksum</div><div class="kv-val">${esc(d.md5_checksum || '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Created</div><div class="kv-val">${esc(d.created_date || '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Modified</div><div class="kv-val">${esc(d.modified_date || '—')}</div></div>
+      </div>
+      ${d.source_app ? `<div class="mt-sm"><h4>Source Application</h4>${kvGrid(d.source_app)}</div>` : ''}
+    </div>`;
+
+    // Users grouped by role
+    const users = d.users || [];
+    if (users.length) {
+      const roles = ['owner', 'writer', 'commenter', 'reader', 'none'];
+      html += `<div class="card"><h4>Associated Users (${users.length})</h4>`;
+      roles.forEach((role) => {
+        const group = users.filter((u) => (u.role || '').toLowerCase() === role);
+        if (!group.length) return;
+        html += `<div class="role-group role-group-${role}">
+          <div class="muted" style="text-transform:uppercase;font-family:var(--mono);font-size:11px;font-weight:700">${esc(role)} (${group.length})</div>
+          <div class="table-wrap mt-sm"><table><thead><tr><th>Name</th><th>Email</th><th>Gaia ID</th><th>Action</th></tr></thead><tbody>
+          ${group
+            .map(
+              (u) => `<tr>
+                <td><strong>${esc(u.name || '—')}</strong>${u.is_last_modifying_user ? ' <span class="pill pill-amber">Last Edit</span>' : ''}</td>
+                <td><code>${esc(u.email_address || '—')}</code></td>
+                <td><code>${esc(u.gaia_id || '—')}</code></td>
+                <td>${u.email_address ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotEmail('${esc(u.email_address)}')">Hunt Email →</button>` : ''}</td>
+              </tr>`
+            )
+            .join('')}
+          </tbody></table></div>
+        </div>`;
+      });
+      html += `</div>`;
     }
-    toast(`Loaded case "${c.title}" (${state.graph.nodes.length} nodes)`);
-    switchView('graph');
+
+    // Comments
+    if (d.comments && d.comments.items && d.comments.items.length) {
+      html += `<div class="card"><h4>Comments (${d.comments.items.length})</h4>
+        <div class="stack-gap">${d.comments.items
+          .slice(0, 15)
+          .map(
+            (c) => `<div class="intel-block"><strong>${esc((c.author && c.author.displayName) || 'Unknown')}</strong><div class="muted" style="margin-top:3px">${esc(c.content || c.htmlContent || '')}</div></div>`
+          )
+          .join('')}</div>
+      </div>`;
+    }
+
+    // Capabilities
+    const caps = Object.entries(d.capabilities || {}).filter(([, v]) => v === true).map(([k]) => k);
+    if (caps.length) {
+      html += `<div class="card"><h4>Capabilities (${caps.length})</h4><div class="chip-list">${caps.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div></div>`;
+    }
+
+    html += rawDrawers(res);
+    return html;
+  }
+
+  window._pivotEmail = (em) => {
+    $('#emailInput').value = em;
+    switchView('email');
+    $('#btnRunEmail').click();
   };
 
-  window._delCase = async (id) => {
-    await fetch(`/api/cases/${id}`, { method: 'DELETE' });
-    toast('Case deleted.');
-    loadCases();
-  };
+  $('#btnRunDrive').addEventListener('click', () => {
+    const target = $('#driveInput').value.trim();
+    if (!target) return toast('Paste a Drive URL or File/Folder ID.');
+    runPostLookup('/api/ghunt/drive', { target }, $('#driveOutput'), $('#btnRunDrive'), 'Inspecting…', 'Inspect Drive Item', renderDriveDossier, 'drive', target);
+  });
+  $('#driveInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunDrive').click(); });
 
-  $('#btnRefreshCases').addEventListener('click', loadCases);
-
-  $('#btnSaveCase').addEventListener('click', async () => {
-    if (!state.currentQuery && !state.graph.nodes.length) {
-      return toast('Run a scan first before saving a case.');
-    }
-    const title = `${state.currentQuery || 'Investigation'} (${new Date().toLocaleDateString()})`;
-    const res = await fetch('/api/cases', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        query: state.currentQuery || 'manual',
-        query_type: state.currentType,
-        tools_used: ['sherlock', 'wmn', 'sylva', 'ghunt'],
-        summary: { nodes: state.graph.nodes.length, edges: state.graph.edges.length },
-        results: {
-          usernameResults: state.usernameResults.filter((r) => r.status === 'found'),
-          sylva: state.sylvaResult,
-          spiderdal: state.dalResult,
-        },
-        graph: state.graph,
-      }),
+  // --- Geolocate ---
+  $$('#geoTabs .tab').forEach((t) => {
+    t.addEventListener('click', () => {
+      $$('#geoTabs .tab').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      const isBatch = t.dataset.geo === 'batch';
+      $('#geoSinglePane').classList.toggle('hidden', isBatch);
+      $('#geoBatchPane').classList.toggle('hidden', !isBatch);
     });
-    const saved = await res.json();
-    toast(`Saved case #${saved.id}`);
-    loadCases();
   });
 
-  function downloadFile(name, content, type) {
-    const blob = new Blob([content], { type });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
+  function renderGeoDossier(res) {
+    if (!res.ok) return renderErrorCard(res);
+    const d = res.normalized || {};
+    const lat = d.latitude;
+    const lng = d.longitude;
+    const mapUrl = lat != null && lng != null ? `https://www.google.com/maps/search/?q=${lat},${lng}` : '';
+    const osmUrl = lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}` : '';
+    return `<div class="card">
+      <div class="card-head">
+        <h3>Geolocation Fix</h3>
+        <div class="filter-row">
+          ${mapUrl ? `<a class="btn btn-xs btn-primary" href="${esc(mapUrl)}" target="_blank" rel="noopener">Open in Google Maps ↗</a>` : ''}
+          ${osmUrl ? `<a class="btn btn-xs btn-ghost" href="${esc(osmUrl)}" target="_blank" rel="noopener">OpenStreetMap ↗</a>` : ''}
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv-item"><div class="kv-label">Latitude</div><div class="kv-val">${esc(lat)}</div></div>
+        <div class="kv-item"><div class="kv-label">Longitude</div><div class="kv-val">${esc(lng)}</div></div>
+        <div class="kv-item"><div class="kv-label">Accuracy</div><div class="kv-val">${esc(d.accuracy != null ? `${d.accuracy} meters` : '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Estimated Address</div><div class="kv-val">${esc(d.pretty_address || '—')}</div></div>
+      </div>
+      ${d.address ? `<div class="mt-sm"><h4>Address Components</h4>${kvGrid(d.address)}</div>` : ''}
+    </div>${rawDrawers(res)}`;
   }
 
-  $('#btnExportJson').addEventListener('click', () => {
-    const payload = {
-      query: state.currentQuery,
-      graph: state.graph,
-      found_profiles: state.usernameResults.filter((r) => r.status === 'found'),
-      sylva: state.sylvaResult,
-      spiderdal: state.dalResult,
-      ghunt: state.ghuntResult,
-    };
-    downloadFile(`osint-${state.currentQuery || 'export'}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  $('#btnRunBssid').addEventListener('click', () => {
+    const bssid = $('#bssidInput').value.trim();
+    if (!bssid) return toast('Enter a Wi-Fi BSSID MAC address.');
+    runPostLookup('/api/ghunt/geolocate', { bssid }, $('#geoOutput'), $('#btnRunBssid'), 'Locating…', 'Geolocate BSSID', renderGeoDossier, 'geolocate', bssid);
+  });
+  $('#btnRunBssidBatch').addEventListener('click', () => {
+    const batch_json = $('#bssidBatchInput').value.trim();
+    if (!batch_json) return toast('Paste a valid JSON request body.');
+    runPostLookup('/api/ghunt/geolocate', { batch_json }, $('#geoOutput'), $('#btnRunBssidBatch'), 'Locating…', 'Geolocate Batch JSON', renderGeoDossier, 'geolocate', 'batch-bssid');
   });
 
-  $('#btnExportCsv').addEventListener('click', () => {
-    const lines = ['type,source,label,url'];
-    state.graph.nodes.forEach((n) => {
-      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      lines.push([q(n.type), q(n.source), q(n.label), q(n.url)].join(','));
-    });
-    downloadFile(`osint-${state.currentQuery || 'export'}.csv`, lines.join('\n'), 'text/csv');
-  });
-
-  // --- SETTINGS ---
-  $('#btnSaveSettings').addEventListener('click', async () => {
-    const keys = ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_name', 'endato_key', 'proxy_url'];
-    const updates = {};
-    keys.forEach((k) => {
-      const v = $(`#set_${k}`).value.trim();
-      if (v) updates[k] = v;
-    });
-    if (!Object.keys(updates).length) return toast('Enter a value to update.');
-    const res = await fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ updates }),
-    });
-    const d = await res.json();
-    applySettingsUI(d.settings || {});
-    ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_key'].forEach((k) => ($(`#set_${k}`).value = ''));
-    toast('Settings saved locally.');
-  });
-
-  // --- INTERACTIVE FORCE-DIRECTED GRAPH (PURE CANVAS) ---
-  const graphEngine = (() => {
-    const canvas = $('#graphCanvas');
+  // --- SpiderDAL + Interactive Blueprint Graph ---
+  const dalGraph = (() => {
+    const canvas = $('#dalCanvas');
     const ctx = canvas.getContext('2d');
-    let nodes = [];
-    let edges = [];
-    let dragging = null;
-    let selected = null;
-    let raf = null;
-    let ticks = 0;
+    let nodes = [], edges = [], dragging = null, selected = null, raf = null, ticks = 0;
 
     function sizeCanvas() {
       const rect = canvas.parentElement.getBoundingClientRect();
       const w = Math.max(400, rect.width || 900);
-      const h = Math.max(380, rect.height || 580);
+      const h = Math.max(300, rect.height || 430);
       canvas.width = w * devicePixelRatio;
       canvas.height = h * devicePixelRatio;
       canvas.style.width = `${w}px`;
@@ -910,65 +508,49 @@
       const { w, h } = sizeCanvas();
       const cx = w / 2, cy = h / 2;
       nodes.forEach((n, i) => {
-        if (n.type === 'target') {
-          n.x = cx; n.y = cy; n.vx = 0; n.vy = 0; n.r = 19;
-        } else {
+        if (n.type === 'target') { n.x = cx; n.y = cy; n.r = 18; }
+        else {
           const ang = (i / Math.max(1, nodes.length - 1)) * Math.PI * 2;
-          const rad = 110 + (i % 4) * 48;
+          const rad = 115 + (i % 3) * 42;
           n.x = cx + Math.cos(ang) * rad;
           n.y = cy + Math.sin(ang) * rad;
-          n.vx = 0; n.vy = 0;
-          n.r = n.type === 'email' || n.type === 'pgp' ? 11 : 9;
+          n.r = n.type === 'package' ? 11 : 9.5;
         }
+        n.vx = 0; n.vy = 0;
       });
-      ticks = 220;
+      ticks = 200;
       startLoop();
     }
 
     function setData(g) {
-      const prev = new Map(nodes.map((n) => [n.id, n]));
-      nodes = (g.nodes || []).map((n) => {
-        const old = prev.get(n.id);
-        return old ? { ...n, x: old.x, y: old.y, vx: 0, vy: 0, r: old.r } : { ...n, x: 450, y: 290, vx: 0, vy: 0, r: n.type === 'target' ? 19 : 9 };
-      });
-      const nMap = new Map(nodes.map((n) => [n.id, n]));
-      edges = (g.edges || []).map((e) => ({ ...e, s: nMap.get(e.source), t: nMap.get(e.target) })).filter((e) => e.s && e.t);
+      nodes = (g.nodes || []).map((n) => ({ ...n, x: 450, y: 210, vx: 0, vy: 0, r: n.type === 'target' ? 18 : 10 }));
+      const nmap = new Map(nodes.map((n) => [n.id, n]));
+      edges = (g.edges || []).map((e) => ({ ...e, s: nmap.get(e.source), t: nmap.get(e.target) })).filter((e) => e.s && e.t);
+      $('#dalGraphStats').textContent = `${nodes.length} nodes · ${edges.length} edges`;
       layoutReset();
     }
 
     function step() {
-      const w = canvas.width / devicePixelRatio;
-      const h = canvas.height / devicePixelRatio;
+      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
       const cx = w / 2, cy = h / 2;
-
       for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
         for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          let dx = b.x - a.x, dy = b.y - a.y;
-          let d2 = dx * dx + dy * dy + 1;
-          let f = 1400 / d2;
-          let fx = (dx / Math.sqrt(d2)) * f;
-          let fy = (dy / Math.sqrt(d2)) * f;
-          if (a !== dragging) { a.vx -= fx; a.vy -= fy; }
-          if (b !== dragging) { b.vx += fx; b.vy += fy; }
+          const a = nodes[i], b = nodes[j];
+          const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 1;
+          const f = 1400 / d2, d = Math.sqrt(d2);
+          if (a !== dragging) { a.vx -= (dx / d) * f; a.vy -= (dy / d) * f; }
+          if (b !== dragging) { b.vx += (dx / d) * f; b.vy += (dy / d) * f; }
         }
       }
-
       edges.forEach((e) => {
-        let dx = e.t.x - e.s.x, dy = e.t.y - e.s.y;
-        let dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        let targetLen = e.s.type === 'target' ? 150 : 95;
-        let f = (dist - targetLen) * 0.035;
-        let fx = (dx / dist) * f, fy = (dy / dist) * f;
-        if (e.s !== dragging) { e.s.vx += fx; e.s.vy += fy; }
-        if (e.t !== dragging) { e.t.vx -= fx; e.t.vy -= fy; }
+        const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const f = (dist - 125) * 0.038;
+        if (e.s !== dragging) { e.s.vx += (dx / dist) * f; e.s.vy += (dy / dist) * f; }
+        if (e.t !== dragging) { e.t.vx -= (dx / dist) * f; e.t.vy -= (dy / dist) * f; }
       });
-
       nodes.forEach((n) => {
         if (n === dragging) return;
-        n.vx += (cx - n.x) * 0.0025;
-        n.vy += (cy - n.y) * 0.0025;
+        n.vx += (cx - n.x) * 0.0028; n.vy += (cy - n.y) * 0.0028;
         n.vx *= 0.84; n.vy *= 0.84;
         n.x = Math.max(24, Math.min(w - 24, n.x + n.vx));
         n.y = Math.max(24, Math.min(h - 24, n.y + n.vy));
@@ -976,50 +558,38 @@
     }
 
     function draw() {
-      const w = canvas.width / devicePixelRatio;
-      const h = canvas.height / devicePixelRatio;
+      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
       ctx.clearRect(0, 0, w, h);
-
       if (!nodes.length) {
         ctx.fillStyle = '#6e6457';
         ctx.font = 'italic 14px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Run a Mega Pivot, Username Scan, Sylva, or SpiderDAL to map correlated entities on this sheet.', w / 2, h / 2);
+        ctx.fillText('Enter a website or Android package above to spider Google Digital Asset Links.', w / 2, h / 2);
         return;
       }
-
-      // Edges — warm graphite ink lines
       edges.forEach((e) => {
         const hi = selected && (e.s === selected || e.t === selected);
-        ctx.lineWidth = hi ? 1.8 : 1.05;
-        ctx.strokeStyle = hi ? 'rgba(142, 36, 32, 0.78)' : 'rgba(84, 70, 54, 0.28)';
-        ctx.beginPath();
-        ctx.moveTo(e.s.x, e.s.y);
-        ctx.lineTo(e.t.x, e.t.y);
-        ctx.stroke();
+        ctx.lineWidth = hi ? 1.8 : 1.1;
+        ctx.strokeStyle = hi ? 'rgba(142,36,32,0.82)' : 'rgba(84,70,54,0.3)';
+        ctx.beginPath(); ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); ctx.stroke();
       });
-
-      // Nodes — stamped archival ink pins
       ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       nodes.forEach((n) => {
         const col = NODE_COLORS[n.type] || '#6e6457';
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
         ctx.fillStyle = col;
-        ctx.shadowColor = 'rgba(42, 30, 18, 0.25)';
+        ctx.shadowColor = 'rgba(42,30,18,0.24)';
         ctx.shadowBlur = selected === n ? 10 : 5;
         ctx.shadowOffsetY = 2;
         ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
         ctx.strokeStyle = selected === n ? '#1c1814' : '#fffdf8';
-        ctx.lineWidth = selected === n ? 2.6 : 2;
+        ctx.lineWidth = selected === n ? 2.5 : 2;
         ctx.stroke();
-
-        const lbl = n.label.length > 22 ? n.label.slice(0, 21) + '…' : n.label;
+        const lbl = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(251, 248, 241, 0.92)';
+        ctx.strokeStyle = 'rgba(251,248,241,0.92)';
         ctx.strokeText(lbl, n.x, n.y + n.r + 14);
         ctx.fillStyle = n.type === 'target' ? '#1c1814' : '#3a332b';
         ctx.fillText(lbl, n.x, n.y + n.r + 14);
@@ -1029,10 +599,7 @@
     function startLoop() {
       cancelAnimationFrame(raf);
       const loop = () => {
-        if (ticks > 0 || dragging) {
-          step();
-          ticks--;
-        }
+        if (ticks > 0 || dragging) { step(); ticks--; }
         draw();
         if (ticks > 0 || dragging) raf = requestAnimationFrame(loop);
       };
@@ -1047,69 +614,178 @@
       return null;
     }
 
-    function showInspector(n) {
-      const insp = $('#graphInspector');
-      if (!n) {
-        insp.classList.add('hidden');
-        return;
-      }
-      insp.classList.remove('hidden');
-      insp.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-          <span class="pill pill-cyan">${esc(n.type.toUpperCase())}</span>
-          <span class="muted">${esc(n.source)}</span>
-        </div>
-        <div style="font-weight:700;margin:6px 0;word-break:break-word">${esc(n.label)}</div>
-        ${n.url ? `<div class="mb-sm"><a href="${esc(n.url)}" target="_blank" rel="noopener">Open URL ↗</a></div>` : ''}
-        <button class="btn btn-xs btn-primary" id="btnPivotNode">Pivot on this →</button>
-      `;
-      $('#btnPivotNode').onclick = () => {
-        $('#pivotInput').value = n.label.replace(/^(GitHub @|Reddit u\/|PGP )/, '');
-        switchView('pivot');
-        $('#btnRunPivot').click();
-      };
-    }
-
     canvas.addEventListener('mousedown', (e) => {
       const rect = canvas.getBoundingClientRect();
       const hit = pick(e.clientX - rect.left, e.clientY - rect.top);
-      dragging = hit;
-      selected = hit;
-      showInspector(hit);
-      if (hit) startLoop();
-      else draw();
+      dragging = hit; selected = hit;
+      const insp = $('#dalInspector');
+      if (!hit) { insp.classList.add('hidden'); draw(); return; }
+      insp.classList.remove('hidden');
+      insp.innerHTML = `
+        <span class="pill pill-cyan">${esc(hit.type.toUpperCase())}</span>
+        <div style="font-weight:700;margin:6px 0;word-break:break-word">${esc(hit.label)}</div>
+        ${hit.meta && hit.meta.fingerprint ? `<div class="muted" style="font-family:var(--mono);font-size:10.5px;word-break:break-all;margin-bottom:6px">${esc(hit.meta.fingerprint)}</div>` : ''}
+        ${hit.url ? `<a href="${esc(hit.url)}" target="_blank" rel="noopener">Open Link ↗</a>` : ''}
+      `;
+      startLoop();
     });
     window.addEventListener('mousemove', (e) => {
       if (!dragging) return;
       const rect = canvas.getBoundingClientRect();
       dragging.x = e.clientX - rect.left;
       dragging.y = e.clientY - rect.top;
-      ticks = Math.max(ticks, 30);
+      ticks = Math.max(ticks, 25);
       draw();
     });
-    window.addEventListener('mouseup', () => {
-      dragging = null;
-    });
-    window.addEventListener('resize', () => {
-      if ($('#view-graph').classList.contains('active')) {
-        sizeCanvas();
-        draw();
-      }
-    });
+    window.addEventListener('mouseup', () => { dragging = null; });
+    window.addEventListener('resize', () => { if ($('#view-spiderdal').classList.contains('active')) { sizeCanvas(); draw(); } });
 
-    return {
-      setData,
-      resizeAndRender: () => {
-        sizeCanvas();
-        draw();
-      },
-      relayout: layoutReset,
-    };
+    return { setData, resizeAndRender: () => { sizeCanvas(); draw(); }, relayout: layoutReset };
   })();
 
-  $('#btnRelayoutGraph').addEventListener('click', () => graphEngine.relayout());
-  $('#btnClearGraph').addEventListener('click', () => setGraph({ nodes: [], edges: [] }));
+  $('#btnDalRelayout').addEventListener('click', () => dalGraph.relayout());
+
+  $('#btnRunDal').addEventListener('click', async () => {
+    const url = $('#dalUrl').value.trim() || null;
+    const pkg = $('#dalPkg').value.trim() || null;
+    const fp = $('#dalFp').value.trim() || null;
+    if (!url && !(pkg && fp)) return toast('Provide a website/domain OR Android package + SHA256 fingerprint.');
+    const btn = $('#btnRunDal');
+    btn.disabled = true; btn.textContent = 'Spidering…';
+    $('#dalOutput').innerHTML = '';
+    try {
+      const r = await fetch('/api/ghunt/spiderdal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url, package: pkg, fingerprint: fp,
+          strict: $('#dalStrict').checked,
+          max_rounds: Number($('#dalRounds').value || 3),
+        }),
+      });
+      const res = await r.json();
+      if (!res.ok) {
+        $('#dalOutput').innerHTML = renderErrorCard(res);
+        return;
+      }
+      state.lastModule = 'spiderdal';
+      state.lastTarget = res.target;
+      state.lastResult = res;
+      state.lastGraph = res.graph || { nodes: [], edges: [] };
+      dalGraph.setData(state.lastGraph);
+
+      const sites = (res.data && res.data.sites) || [];
+      const pkgs = (res.data && res.data.packages) || [];
+      $('#dalOutput').innerHTML = `
+        <div class="card">
+          <h4>Web Sites Found (${sites.length})</h4>
+          ${sites.length ? `<div class="stack-gap">${sites.map((s) => `<div class="hit-item"><div><div class="hit-title"><a href="${esc(s.site)}" target="_blank">${esc(s.site)}</a></div><div class="hit-meta">${esc(s.relation || 'assetlink')}</div></div></div>`).join('')}</div>` : '<div class="muted">No linked websites returned.</div>'}
+        </div>
+        <div class="card">
+          <h4>Android Packages Found (${pkgs.length})</h4>
+          ${pkgs.length ? `<div class="stack-gap">${pkgs.map((p) => `<div class="intel-block"><strong>${esc(p.package_name)}</strong><div class="muted" style="font-family:var(--mono);font-size:10.5px;word-break:break-all;margin-top:3px">${esc(p.fingerprint)}</div></div>`).join('')}</div>` : '<div class="muted">No linked Android packages returned.</div>'}
+        </div>`;
+      toast(`SpiderDAL finished: ${sites.length} sites, ${pkgs.length} apps`);
+    } catch (e) {
+      $('#dalOutput').innerHTML = `<div class="card"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Spider Asset Links';
+    }
+  });
+
+  // --- Saved Dossiers & Exports ---
+  async function loadDossiers(onlyRecent = false) {
+    const r = await fetch('/api/dossiers');
+    const d = await r.json();
+    const list = d.dossiers || [];
+    $('#kpiDossiers').textContent = list.length;
+    $('#navDossiersCount').textContent = list.length;
+
+    const renderList = (items) => {
+      if (!items.length) return '<div class="empty-state">No saved dossiers yet. Run any GHunt module and click "Save Dossier".</div>';
+      return items
+        .map(
+          (x) => `
+          <div class="case-card">
+            <div>
+              <div class="hit-title">${esc(x.title)}</div>
+              <div class="hit-meta">
+                <span class="pill pill-cyan">${esc(x.module)}</span>
+                <code>${esc(x.target)}</code>
+                <span>${esc((x.created_at || '').slice(0, 19).replace('T', ' '))}</span>
+              </div>
+            </div>
+            <div class="filter-row">
+              <button class="btn btn-xs btn-ghost" onclick="window._openDossier('${x.id}')">Open</button>
+              <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=json">JSON</a>
+              <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=csv">CSV</a>
+              <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=md">MD</a>
+              <button class="btn btn-xs btn-danger" onclick="window._delDossier('${x.id}')">Delete</button>
+            </div>
+          </div>`
+        )
+        .join('');
+    };
+
+    $('#overviewRecent').innerHTML = renderList(list.slice(0, 4));
+    if (!onlyRecent) $('#dossiersList').innerHTML = renderList(list);
+  }
+
+  window._openDossier = async (id) => {
+    const r = await fetch(`/api/dossiers/${id}`);
+    const d = await r.json();
+    state.lastModule = d.module;
+    state.lastTarget = d.target;
+    state.lastResult = d.data;
+    state.lastGraph = d.graph || { nodes: [], edges: [] };
+    if (d.module === 'email') { switchView('email'); $('#emailOutput').innerHTML = renderProfileDossier(d.data, 'email'); }
+    else if (d.module === 'gaia') { switchView('gaia'); $('#gaiaOutput').innerHTML = renderProfileDossier(d.data, 'gaia'); }
+    else if (d.module === 'drive') { switchView('drive'); $('#driveOutput').innerHTML = renderDriveDossier(d.data); }
+    else if (d.module === 'geolocate') { switchView('geolocate'); $('#geoOutput').innerHTML = renderGeoDossier(d.data); }
+    else if (d.module === 'spiderdal') {
+      switchView('spiderdal');
+      dalGraph.setData(d.graph || { nodes: [], edges: [] });
+    }
+    toast(`Opened dossier "${d.title}"`);
+  };
+
+  window._delDossier = async (id) => {
+    await fetch(`/api/dossiers/${id}`, { method: 'DELETE' });
+    toast('Dossier deleted.');
+    loadDossiers();
+  };
+
+  $('#btnReloadDossiers').addEventListener('click', () => loadDossiers());
+
+  $('#btnSaveDossier').addEventListener('click', async () => {
+    if (!state.lastResult || !state.lastModule) return toast('Run a GHunt lookup first before saving.');
+    const title = `${state.lastModule.toUpperCase()}: ${state.lastTarget}`;
+    const r = await fetch('/api/dossiers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        module: state.lastModule,
+        target: state.lastTarget,
+        title,
+        summary: { ok: Boolean(state.lastResult.ok) },
+        data: state.lastResult,
+        graph: state.lastGraph,
+      }),
+    });
+    const saved = await r.json();
+    toast(`Saved dossier #${saved.id}`);
+    loadDossiers();
+  });
+
+  $('#btnExportJson').addEventListener('click', () => {
+    if (!state.lastResult) return toast('Nothing to export yet — run a lookup first.');
+    const blob = new Blob([JSON.stringify(state.lastResult, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ghunt-${state.lastModule || 'report'}-${Date.now()}.json`;
+    a.click();
+  });
 
   // Boot
-  loadOverview();
+  loadStatus();
 })();
