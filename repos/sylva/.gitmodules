@@ -1,0 +1,6 @@
+[submodule "src/flaresolverr"]
+	path = src/flaresolverr
+	url = git@github.com:ppfeister/FlareSolverr.git
+[submodule "src/pgpy"]
+	path = src/pgpy
+	url = git@github.com:SecurityInnovation/PGPy.git

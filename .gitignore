@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+venv/
+
+# Local DB & Secrets
+data/*.db
+data/*.db-journal
+data/*.db-wal
+*.m
+.env
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

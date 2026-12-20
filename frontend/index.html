@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OSINT Hub — Unified Command Center</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">OH</div>
+        <div>
+          <div class="brand-name">OSINT Hub</div>
+          <div class="brand-sub">4-in-1 Mega Suite</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="pivot">
+          <span class="nav-icon">⌘</span>
+          <span>Command Center</span>
+          <span class="badge badge-cyan">ALL</span>
+        </button>
+        <button class="nav-item" data-view="username">
+          <span class="nav-icon">◎</span>
+          <span>Username Recon</span>
+          <span class="badge" id="navSiteCount">—</span>
+        </button>
+        <button class="nav-item" data-view="sylva">
+          <span class="nav-icon">⑂</span>
+          <span>Sylva Identity</span>
+          <span class="badge">BR</span>
+        </button>
+        <button class="nav-item" data-view="ghunt">
+          <span class="nav-icon">◈</span>
+          <span>GHunt Google</span>
+          <span class="badge" id="navGhuntBadge">—</span>
+        </button>
+        <button class="nav-item" data-view="graph">
+          <span class="nav-icon">⬡</span>
+          <span>Identity Graph</span>
+          <span class="badge" id="navGraphCount">0</span>
+        </button>
+        <div class="nav-divider"></div>
+        <button class="nav-item" data-view="directory">
+          <span class="nav-icon">☰</span>
+          <span>Site Directory</span>
+        </button>
+        <button class="nav-item" data-view="cases">
+          <span class="nav-icon">◫</span>
+          <span>Saved Cases</span>
+          <span class="badge" id="navCasesCount">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon">⚙</span>
+          <span>Settings & Keys</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="tool-pills">
+          <span class="pill pill-green">Sherlock</span>
+          <span class="pill pill-green">WhatsMyName</span>
+          <span class="pill pill-green">Sylva</span>
+          <span class="pill" id="ghuntPill">GHunt</span>
+        </div>
+        <div class="disclaimer">Authorized OSINT & self-audit use only. Runs locally on your machine.</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Command Center</h1>
+          <p id="pageSubtitle" class="muted">One target bar — auto-pivots across Sherlock, WhatsMyName, Sylva & GHunt.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-ghost" id="btnSaveCase" title="Save current investigation to local SQLite DB">Save Case</button>
+          <button class="btn btn-ghost" id="btnExportJson">Export JSON</button>
+          <button class="btn btn-ghost" id="btnExportCsv">Export CSV</button>
+        </div>
+      </header>
+
+      <!-- VIEW: COMMAND CENTER (MEGA PIVOT) -->
+      <section class="view active" id="view-pivot">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Combined Sites</div>
+            <div class="kpi-value" id="kpiTotalSites">—</div>
+            <div class="kpi-sub" id="kpiSiteBreakdown">Sherlock + WhatsMyName</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Unique Domains</div>
+            <div class="kpi-value" id="kpiUniqueDomains">—</div>
+            <div class="kpi-sub">Deduplicated coverage</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Sylva Engines</div>
+            <div class="kpi-value" id="kpiSylva">—</div>
+            <div class="kpi-sub">PGP targets + site patterns</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">GHunt Suite</div>
+            <div class="kpi-value" id="kpiGhunt">—</div>
+            <div class="kpi-sub" id="kpiGhuntSub">SpiderDAL ready live</div>
+          </div>
+        </div>
+
+        <div class="card hero-card">
+          <div class="hero-row">
+            <input id="pivotInput" class="input input-lg" type="text" placeholder="Enter username, email, domain, or phone number (e.g. torvalds, example.com, +91...)" />
+            <select id="pivotLimit" class="select">
+              <option value="100">Fast (Top 100 sites)</option>
+              <option value="250" selected>Balanced (250 sites)</option>
+              <option value="600">Deep (600 sites)</option>
+              <option value="1200">Full (All sites)</option>
+            </select>
+            <button id="btnRunPivot" class="btn btn-primary btn-lg">Launch Mega Pivot</button>
+            <button id="btnStopPivot" class="btn btn-danger btn-lg hidden">Stop</button>
+          </div>
+          <div class="hero-meta">
+            <label class="checkbox-inline"><input type="checkbox" id="pivotNsfw" /> Include NSFW sites</label>
+            <span class="muted" id="pivotStatus">Ready — auto-detects username / email / domain / phone</span>
+          </div>
+          <div class="progress-track hidden" id="pivotProgressWrap">
+            <div class="progress-fill" id="pivotProgressBar"></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-head">
+              <h3>Live Profile Hits <span class="count-pill" id="pivotHitCount">0</span></h3>
+              <button class="btn btn-xs btn-ghost" data-jump="username">Open Full Recon →</button>
+            </div>
+            <div class="scroll-list" id="pivotHitsList">
+              <div class="empty-state">Run a Mega Pivot to stream live hits from Sherlock + WhatsMyName.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Sylva & GHunt Intelligence</h3>
+              <button class="btn btn-xs btn-ghost" data-jump="graph">View Graph →</button>
+            </div>
+            <div class="scroll-list" id="pivotIntelBox">
+              <div class="empty-state">Discovered emails, GitHub commits, PGP keys, Reddit communities, cross-links & Digital Asset Links appear here.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: USERNAME RECON (SHERLOCK + WHATSMYNAME) -->
+      <section class="view" id="view-username">
+        <div class="card">
+          <div class="form-grid">
+            <div class="field span-2">
+              <label>Target Username</label>
+              <input id="unInput" class="input" type="text" placeholder="e.g. octocat" />
+            </div>
+            <div class="field">
+              <label>Engine Source</label>
+              <select id="unSource" class="select">
+                <option value="both" selected>Both (Sherlock + WhatsMyName)</option>
+                <option value="wmn">WhatsMyName Only (691)</option>
+                <option value="sherlock">Sherlock Only (481)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Category (WMN)</label>
+              <select id="unCategory" class="select">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Concurrency</label>
+              <input id="unConcurrency" class="input" type="number" value="35" min="5" max="80" />
+            </div>
+            <div class="field">
+              <label>Max Sites (blank = all)</label>
+              <input id="unLimit" class="input" type="number" placeholder="All" min="1" max="2000" />
+            </div>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <label class="checkbox-inline"><input type="checkbox" id="unDedup" checked /> Deduplicate URLs</label>
+              <label class="checkbox-inline"><input type="checkbox" id="unNsfw" /> Include NSFW</label>
+            </div>
+            <div class="actions">
+              <button id="btnRunUsername" class="btn btn-primary">Start Scan</button>
+              <button id="btnStopUsername" class="btn btn-danger hidden">Stop</button>
+              <button id="btnUnExtractPatterns" class="btn btn-ghost">Extract Cross-Links (Sylva)</button>
+            </div>
+          </div>
+          <div class="progress-track hidden" id="unProgressWrap">
+            <div class="progress-fill" id="unProgressBar"></div>
+          </div>
+          <div class="stats-bar">
+            <span class="stat-chip">Scanned: <strong id="unStatScanned">0/0</strong></span>
+            <span class="stat-chip stat-green">Found: <strong id="unStatFound">0</strong></span>
+            <span class="stat-chip">Not Found: <strong id="unStatMissing">0</strong></span>
+            <span class="stat-chip stat-amber">Errors: <strong id="unStatError">0</strong></span>
+            <span class="stat-chip">Time: <strong id="unStatTime">0s</strong></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>Results</h3>
+            <div class="filter-row">
+              <select id="unStatusFilter" class="select select-sm">
+                <option value="found" selected>Found Only</option>
+                <option value="all">All Checked</option>
+                <option value="error">Errors / Timeouts</option>
+                <option value="not_found">Not Found</option>
+              </select>
+              <input id="unTextFilter" class="input input-sm" type="text" placeholder="Filter site or domain..." />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Source</th>
+                  <th>Site</th>
+                  <th>Category</th>
+                  <th>HTTP</th>
+                  <th>Latency</th>
+                  <th>Profile URL</th>
+                </tr>
+              </thead>
+              <tbody id="unResultsBody">
+                <tr><td colspan="7" class="empty-cell">No scan yet. Enter a username and click Start Scan.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SYLVA IDENTITY & BRANCH -->
+      <section class="view" id="view-sylva">
+        <div class="card">
+          <div class="form-grid">
+            <div class="field span-2">
+              <label>Query (Username, Email, PGP Fingerprint/KeyID, Phone, Domain, or Profile URL)</label>
+              <input id="sylvaInput" class="input" type="text" placeholder="e.g. torvalds, user@example.com, +919876543210" />
+            </div>
+            <div class="field">
+              <label>Sylva Module</label>
+              <select id="sylvaMode" class="select">
+                <option value="branch" selected>Full Branch Discovery (All)</option>
+                <option value="github">GitHub (Profile + Commits + GPG)</option>
+                <option value="reddit">Reddit (Profile + Comments + Subs)</option>
+                <option value="pgp">PGP Keyservers (GH + GL + OpenPGP)</option>
+                <option value="phone">Phone Analyzer (Carrier/Region)</option>
+                <option value="domain">Domain / TLD Parser</option>
+                <option value="patterns">Site Pattern Cross-Link Scraper</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Branch Depth</label>
+              <select id="sylvaDepth" class="select">
+                <option value="1">Depth 1 (Direct)</option>
+                <option value="2" selected>Depth 2 (Recurse emails → PGP)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Phone Default Region</label>
+              <input id="sylvaRegion" class="input" type="text" value="IN" maxlength="3" />
+            </div>
+          </div>
+          <div class="toolbar-row">
+            <span class="muted">Uses merged Sylva <code>pgp.json</code> &amp; <code>site_patterns.json</code> datasets directly.</span>
+            <button id="btnRunSylva" class="btn btn-primary">Run Sylva</button>
+          </div>
+        </div>
+        <div id="sylvaOutput" class="stack-gap">
+          <div class="card empty-state">Choose a Sylva module and run a query to discover linked identities, leaked commit emails, PGP UIDs, and Reddit activity.</div>
+        </div>
+      </section>
+
+      <!-- VIEW: GHUNT GOOGLE SUITE -->
+      <section class="view" id="view-ghunt">
+        <div class="card" id="ghuntStatusCard">
+          <div class="card-head">
+            <h3>GHunt Session & Module Status</h3>
+            <button id="btnRefreshGhunt" class="btn btn-xs btn-ghost">Refresh Status</button>
+          </div>
+          <div id="ghuntStatusBody" class="muted">Checking GHunt installation &amp; session...</div>
+        </div>
+
+        <div class="two-col">
+          <!-- SpiderDAL (Works live without login!) -->
+          <div class="card">
+            <div class="card-head">
+              <h3>SpiderDAL — Digital Asset Links</h3>
+              <span class="pill pill-green">No Login Needed</span>
+            </div>
+            <div class="field">
+              <label>Website or Domain</label>
+              <input id="dalUrl" class="input" type="text" placeholder="e.g. cash.app or github.com" />
+            </div>
+            <div class="form-grid mt-sm">
+              <div class="field">
+                <label>Or Android Package</label>
+                <input id="dalPkg" class="input" type="text" placeholder="com.example.app" />
+              </div>
+              <div class="field">
+                <label>SHA256 Fingerprint</label>
+                <input id="dalFp" class="input" type="text" placeholder="21:A7:46:..." />
+              </div>
+            </div>
+            <div class="toolbar-row">
+              <label class="checkbox-inline"><input type="checkbox" id="dalStrict" /> Strict domain</label>
+              <button id="btnRunDal" class="btn btn-primary">Spider Assets</button>
+            </div>
+            <div id="dalOutput" class="mt-sm"></div>
+          </div>
+
+          <!-- Authenticated GHunt modules -->
+          <div class="card">
+            <div class="card-head">
+              <h3>Authenticated Google Modules</h3>
+              <span class="pill" id="ghuntAuthPill">Session Needed</span>
+            </div>
+            <div class="tabs" id="ghuntTabs">
+              <button class="tab active" data-ghunt-mod="email">Email</button>
+              <button class="tab" data-ghunt-mod="gaia">Gaia ID</button>
+              <button class="tab" data-ghunt-mod="drive">Drive</button>
+              <button class="tab" data-ghunt-mod="geolocate">Geolocate BSSID</button>
+            </div>
+            <div class="field mt-sm">
+              <label id="ghuntInputLabel">Target Google Email Address</label>
+              <input id="ghuntInput" class="input" type="text" placeholder="target@gmail.com" />
+            </div>
+            <div class="toolbar-row">
+              <span class="muted">Runs merged <code>repos/GHunt</code> locally.</span>
+              <button id="btnRunGhuntMod" class="btn btn-primary">Run GHunt</button>
+            </div>
+            <div id="ghuntModOutput" class="mt-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: IDENTITY GRAPH -->
+      <section class="view" id="view-graph">
+        <div class="card graph-card">
+          <div class="card-head">
+            <h3>Interactive Identity Correlation Graph <span class="count-pill" id="graphStatsLabel">0 nodes · 0 edges</span></h3>
+            <div class="filter-row">
+              <span class="legend"><i class="dot dot-target"></i>Target</span>
+              <span class="legend"><i class="dot dot-profile"></i>Profile</span>
+              <span class="legend"><i class="dot dot-email"></i>Email</span>
+              <span class="legend"><i class="dot dot-pgp"></i>PGP</span>
+              <span class="legend"><i class="dot dot-domain"></i>Domain</span>
+              <span class="legend"><i class="dot dot-android"></i>Android</span>
+              <button id="btnRelayoutGraph" class="btn btn-xs btn-ghost">Re-layout</button>
+              <button id="btnClearGraph" class="btn btn-xs btn-ghost">Clear</button>
+            </div>
+          </div>
+          <div class="graph-canvas-wrap">
+            <canvas id="graphCanvas"></canvas>
+            <div class="graph-inspector hidden" id="graphInspector"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SITE DIRECTORY -->
+      <section class="view" id="view-directory">
+        <div class="card">
+          <div class="toolbar-row">
+            <div class="filter-row">
+              <input id="dirSearch" class="input" type="text" placeholder="Search 1,172 sites (name, domain, category)..." />
+              <select id="dirSource" class="select">
+                <option value="both" selected>All Sources</option>
+                <option value="wmn">WhatsMyName (691)</option>
+                <option value="sherlock">Sherlock (481)</option>
+              </select>
+              <select id="dirCategory" class="select">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <span class="muted" id="dirTotalLabel">—</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Site Name</th>
+                  <th>Domain</th>
+                  <th>Category</th>
+                  <th>Known Test Handle</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="dirBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SAVED CASES -->
+      <section class="view" id="view-cases">
+        <div class="card">
+          <div class="card-head">
+            <h3>Saved Investigations</h3>
+            <button id="btnRefreshCases" class="btn btn-xs btn-ghost">Refresh</button>
+          </div>
+          <div id="casesList" class="stack-gap">
+            <div class="empty-state">No saved cases yet. Run a scan and click "Save Case" in the top bar.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS & API KEYS -->
+      <section class="view" id="view-settings">
+        <div class="two-col">
+          <div class="card">
+            <h3>API Keys & Scan Defaults</h3>
+            <p class="muted mb-sm">Stored locally in <code>data/osint_hub.db</code>. Secret values are masked after saving.</p>
+            <div class="stack-gap">
+              <div class="field">
+                <label>GitHub Personal Access Token (raises Sylva rate limits) <span class="key-state" id="st_github_token"></span></label>
+                <input id="set_github_token" class="input" type="password" placeholder="ghp_... (leave blank to keep)" />
+              </div>
+              <div class="field">
+                <label>GitLab Token (for Sylva PGP lookups) <span class="key-state" id="st_gitlab_token"></span></label>
+                <input id="set_gitlab_token" class="input" type="password" placeholder="glpat-..." />
+              </div>
+              <div class="field">
+                <label>Veriphone API Key (optional Sylva integration) <span class="key-state" id="st_veriphone_key"></span></label>
+                <input id="set_veriphone_key" class="input" type="password" placeholder="Optional" />
+              </div>
+              <div class="field">
+                <label>IntelX API Key (optional Sylva integration) <span class="key-state" id="st_intelx_key"></span></label>
+                <input id="set_intelx_key" class="input" type="password" placeholder="Optional" />
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label>Endato Name</label>
+                  <input id="set_endato_name" class="input" type="text" placeholder="Optional" />
+                </div>
+                <div class="field">
+                  <label>Endato Key <span class="key-state" id="st_endato_key"></span></label>
+                  <input id="set_endato_key" class="input" type="password" placeholder="Optional" />
+                </div>
+              </div>
+              <div class="field">
+                <label>HTTP/SOCKS Proxy URL (optional for Sherlock + WMN scans)</label>
+                <input id="set_proxy_url" class="input" type="text" placeholder="http://127.0.0.1:8080 or socks5://127.0.0.1:9050" />
+              </div>
+              <button id="btnSaveSettings" class="btn btn-primary">Save Settings</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Merged Upstream Repositories</h3>
+            <div id="manifestBox" class="stack-gap mt-sm"></div>
+            <div class="info-box mt-sm">
+              <strong>GHunt Google Login Setup</strong>
+              <pre>cd osint-hub
+./scripts/setup.sh
+./.venv-ghunt/bin/ghunt login</pre>
+              <span class="muted">Saves your Google session locally at <code>~/.malfrats/ghunt/creds.m</code>. Once saved, refresh status in the GHunt tab.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

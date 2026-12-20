@@ -1,0 +1,22 @@
+{
+  "GHunt": {
+    "url": "https://github.com/mxrch/GHunt.git",
+    "commit": "5ee893929c51c7a8a665b199bbae04ce85a662b4",
+    "branch": "master"
+  },
+  "sherlock": {
+    "url": "https://github.com/sherlock-project/sherlock.git",
+    "commit": "9b8b14b1387c9a9bcf7f27207a5ee2a0eec1ac46",
+    "branch": "master"
+  },
+  "sylva": {
+    "url": "https://github.com/ppfeister/sylva.git",
+    "commit": "6ecbf62b7703f37073ce63f02d7e380739c0692e",
+    "branch": "master"
+  },
+  "WhatsMyName": {
+    "url": "https://github.com/WebBreacher/WhatsMyName.git",
+    "commit": "abcb19d6809f0e963e353819c571133b45b6a106",
+    "branch": "main"
+  }
+}
