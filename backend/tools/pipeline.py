@@ -1,27 +1,94 @@
-"""Unified Cross-Tool Orchestrator Pipeline (SSE).
+"""Unified Cross-Tool Orchestrator Pipeline (SSE) — connects ALL 18 tools / 16 repos.
 
-Connects ALL 5 integrated repos into ONE interconnected live investigation flow:
-  - GHunt (Email, Gaia ID, Drive, BSSID, SpiderDAL)
-  - Sherlock (572 sites)
-  - WhatsMyName (691 sites)
-  - Sylva (GitHub, Reddit, PGP, Phone, Domain, Patterns, Branching)
-  - Reacher check-if-email-exists (Email Check)
+Supports 11 auto-detected target types:
+  - email, username, domain, ip, phone, coords (lat,lng), bssid (MAC),
+    gaia (Google Gaia ID), drive (Drive/Docs URL), vehicle (IN plate format),
+    and keyword (name / company / place / topic).
+
+Accepts either 5 clean group keys (`identity`, `email`, `domain`, `web`, `search`)
+or individual tool IDs for full backward compatibility.
 """
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
-from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+import httpx
+
 import storage
+from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
+from tools import (
+    aquatone_tool,
+    bluto_tool,
+    disposable_tool,
+    dnsrecon_tool,
+    email_verify_tool,
+    fierce_tool,
+    gdns_tool,
+    maryam_tool,
+    sherlock_tool,
+    sylva_tool,
+    wmn_tool,
+    xray_tool,
+    theharvester_tool,
+)
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 GAIA_RE = re.compile(r"^\d{15,25}$")
 PHONE_RE = re.compile(r"^\+?[\d][\d\s\-\(\)]{6,20}$")
+COORDS_RE = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
+# Standard Indian vehicle registration plate pattern (e.g. MH12DE1433, DL01AB1234, KA-05-MJ-1234)
+VEHICLE_IN_RE = re.compile(r"^([A-Z]{2})[\s-]?(\d{1,2})[\s-]?([A-Z]{1,3})[\s-]?(\d{4})$")
+
+IN_STATE_CODES: Dict[str, str] = {
+    "AN": "Andaman & Nicobar", "AP": "Andhra Pradesh", "AR": "Arunachal Pradesh",
+    "AS": "Assam", "BR": "Bihar", "CG": "Chhattisgarh", "CH": "Chandigarh",
+    "DD": "Daman & Diu", "DL": "Delhi", "DN": "Dadra & Nagar Haveli",
+    "GA": "Goa", "GJ": "Gujarat", "HP": "Himachal Pradesh", "HR": "Haryana",
+    "JH": "Jharkhand", "JK": "Jammu & Kashmir", "KA": "Karnataka", "KL": "Kerala",
+    "LA": "Ladakh", "LD": "Lakshadweep", "MH": "Maharashtra", "ML": "Meghalaya",
+    "MN": "Manipur", "MP": "Madhya Pradesh", "MZ": "Mizoram", "NL": "Nagaland",
+    "OD": "Odisha", "OR": "Odisha", "PB": "Punjab", "PY": "Puducherry",
+    "RJ": "Rajasthan", "SK": "Sikkim", "TN": "Tamil Nadu", "TR": "Tripura",
+    "TS": "Telangana", "UK": "Uttarakhand", "UP": "Uttar Pradesh", "WB": "West Bengal",
+}
+
+TOOL_GROUPS: Dict[str, List[str]] = {
+    "identity": ["ghunt", "sherlock", "wmn", "sylva"],
+    "email": ["email_verify", "ghunt"],
+    "domain": ["gdns", "sylva", "spiderdal", "theharvester", "dnsrecon", "fierce", "bluto", "xray"],
+    "web": ["aquatone"],
+    "search": ["maryam"],
+}
+
+ALL_DEFAULT_TOOLS: set[str] = {t for grp in TOOL_GROUPS.values() for t in grp}
+
+
+def _expand_tools(enabled_tools: Optional[List[str]]) -> set[str]:
+    if not enabled_tools:
+        return set(ALL_DEFAULT_TOOLS)
+    out: set[str] = set()
+    for t in enabled_tools:
+        key = t.strip().lower()
+        if not key:
+            continue
+        if key in TOOL_GROUPS:
+            out.update(TOOL_GROUPS[key])
+        else:
+            out.add(key)
+    return out or set(ALL_DEFAULT_TOOLS)
+
+
+def _is_ip(v: str) -> bool:
+    try:
+        ipaddress.ip_address(v)
+        return True
+    except ValueError:
+        return False
 
 
 def detect_target_type(raw: str) -> str:
@@ -32,13 +99,69 @@ def detect_target_type(raw: str) -> str:
         return "drive"
     if MAC_RE.fullmatch(v):
         return "bssid"
+    cm = COORDS_RE.fullmatch(v)
+    if cm:
+        lat, lng = float(cm.group(1)), float(cm.group(2))
+        if -90 <= lat <= 90 and -180 <= lng <= 180:
+            return "coords"
+    if _is_ip(v):
+        return "ip"
     if GAIA_RE.fullmatch(v):
         return "gaia"
     if PHONE_RE.fullmatch(v) and (v.startswith("+") or sum(c.isdigit() for c in v) >= 8):
         return "phone"
+    if VEHICLE_IN_RE.fullmatch(v.upper()):
+        return "vehicle"
     if "." in v and " " not in v and not v.startswith("@"):
         return "domain"
+    if " " in v:
+        return "keyword"
     return "username"
+
+
+def parse_vehicle_plate(raw: str) -> Dict[str, Any]:
+    up = raw.strip().upper()
+    m = VEHICLE_IN_RE.fullmatch(up)
+    if not m:
+        return {"raw": raw, "normalized": up, "recognized": False}
+    st, rto, series, num = m.groups()
+    return {
+        "raw": raw,
+        "normalized": f"{st}-{rto.zfill(2)}-{series}-{num}",
+        "recognized": st in IN_STATE_CODES,
+        "country": "India",
+        "state_code": st,
+        "state": IN_STATE_CODES.get(st, "Unknown"),
+        "rto_code": rto.zfill(2),
+        "series": series,
+        "number": num,
+        "official_portal": "https://parivahan.gov.in/parivahan/",
+        "note": "Private/gated RTO owner records are NOT queried. Only format decode + public OSINT mentions shown.",
+    }
+
+
+async def reverse_geocode_coords(lat: float, lng: float) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "lat": lat,
+        "lng": lng,
+        "gmaps_url": f"https://www.google.com/maps?q={lat},{lng}",
+        "osm_url": f"https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=16/{lat}/{lng}",
+        "display_name": "",
+        "address": {},
+    }
+    try:
+        async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "GHunt-Dossier-Local/1.0"}) as client:
+            r = await client.get(
+                "https://nominatim.openstreetmap.org/reverse",
+                params={"lat": lat, "lon": lng, "format": "jsonv2"},
+            )
+            if r.status_code == 200:
+                d = r.json()
+                out["display_name"] = str(d.get("display_name") or "")
+                out["address"] = d.get("address") or {}
+    except Exception:
+        pass
+    return out
 
 
 class CorrelationGraph:
@@ -87,9 +210,7 @@ async def stream_unified_pipeline(
 ) -> AsyncIterator[str]:
     q = query.strip()
     qtype = detect_target_type(q)
-    active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "theharvester", "dnsrecon", "fierce", "bluto", "xray", "aquatone"
-    }
+    active = _expand_tools(enabled_tools)
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
         "query": q,
@@ -119,12 +240,115 @@ async def stream_unified_pipeline(
         if not d or "." not in d:
             return
         url = d if d.startswith(("http://", "https://")) else f"https://{d}"
-        clean = d.replace("https://", "").replace("http://", "").strip("/")
+        clean = d.replace("https://", "").replace("http://", "").split("/", 1)[0].strip()
+        if not clean or "." not in clean:
+            return
         discovered_domains.add(url)
         nid = graph.add_node(f"domain:{clean.lower()}", clean, "domain", src, url=url, pivot=clean)
         graph.add_edge(parent_id, nid, edge_label)
 
+    def finish_event() -> str:
+        summary["emails"] = len(discovered_emails)
+        disposable_found = sorted(e for e in discovered_emails if disposable_tool.index.is_disposable(e))
+        summary["disposable_emails"] = len(disposable_found)
+        return _sse(
+            "done",
+            {
+                "summary": summary,
+                "graph": graph.to_dict(),
+                "discovered_emails": sorted(discovered_emails),
+                "disposable_emails": disposable_found,
+                "discovered_domains": sorted(discovered_domains),
+            },
+        )
+
     yield _sse("start", {"query": q, "type": qtype, "enabled": sorted(active), "auto_chain": auto_chain})
+
+    # --- COORDS (LOCATION) ---
+    if qtype == "coords":
+        cm = COORDS_RE.fullmatch(q)
+        lat, lng = float(cm.group(1)), float(cm.group(2))
+        yield _sse("stage", {"tool": "location", "state": "running"})
+        geo = await reverse_geocode_coords(lat, lng)
+        loc_label = (geo.get("address") or {}).get("city") or (geo.get("address") or {}).get("state") or f"{lat},{lng}"
+        lnid = graph.add_node(f"loc:{lat},{lng}", loc_label, "location", "osm", url=geo["osm_url"], pivot=loc_label)
+        graph.add_edge(graph.root_id, lnid, "coords")
+        yield _sse("tool_data", {"tool": "location", "data": geo})
+        yield _sse("stage", {"tool": "location", "state": "done", "count": 1})
+        if "maryam" in active and geo.get("display_name"):
+            city_q = (geo.get("address") or {}).get("city") or (geo.get("address") or {}).get("town") or (geo.get("address") or {}).get("state") or ""
+            if city_q:
+                yield _sse("stage", {"tool": "maryam", "state": "running"})
+                mr = await maryam_tool.run_search(city_q, engines=["wikipedia", "duckduckgo"], limit=4)
+                yield _sse("tool_data", {"tool": "maryam", "data": mr, "chained_from": "location"})
+                yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
+        yield finish_event()
+        return
+
+    # --- VEHICLE NUMBER (FORMAT + PUBLIC OSINT MENTIONS ONLY) ---
+    if qtype == "vehicle":
+        yield _sse("stage", {"tool": "vehicle", "state": "running"})
+        vinfo = parse_vehicle_plate(q)
+        if vinfo.get("state"):
+            snid = graph.add_node(f"loc:{vinfo['state']}", f"{vinfo['state']} RTO {vinfo.get('rto_code','')}", "location", "plate", url=vinfo.get("official_portal", ""))
+            graph.add_edge(graph.root_id, snid, "registered_state")
+        yield _sse("tool_data", {"tool": "vehicle", "data": vinfo})
+        yield _sse("stage", {"tool": "vehicle", "state": "done", "count": 1})
+        if "maryam" in active:
+            yield _sse("stage", {"tool": "maryam", "state": "running"})
+            mr = await maryam_tool.run_search(vinfo.get("normalized", q).replace("-", ""), engines=["duckduckgo", "reddit"], limit=5)
+            for dom in (mr.get("domains") or [])[:6]:
+                register_domain(dom, "maryam", graph.root_id, "web_mention")
+            summary["assets"] += mr.get("total_results", 0)
+            yield _sse("tool_data", {"tool": "maryam", "data": mr, "chained_from": "vehicle"})
+            yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
+        yield finish_event()
+        return
+
+    # --- IP ADDRESS ---
+    if qtype == "ip":
+        ptr_hosts: List[str] = []
+        if "gdns" in active:
+            yield _sse("stage", {"tool": "gdns", "state": "running"})
+            try:
+                gr = await gdns_tool.run_lookup([q], rtype="PTR", resolver="google")
+                for h in (gr.get("domains") or []):
+                    ptr_hosts.append(h)
+                    register_domain(h, "gdns", graph.root_id, "ptr")
+                summary["assets"] += gr.get("answers_count", 0)
+                yield _sse("tool_data", {"tool": "gdns", "data": gr})
+                yield _sse("stage", {"tool": "gdns", "state": "done", "count": gr.get("answers_count", 0)})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "gdns", "data": {"error": str(exc), "answers": []}})
+                yield _sse("stage", {"tool": "gdns", "state": "error", "count": 0})
+        if "maryam" in active:
+            yield _sse("stage", {"tool": "maryam", "state": "running"})
+            mr = await maryam_tool.run_search(q, engines=["duckduckgo", "reddit", "github"], limit=5)
+            for dom in (mr.get("domains") or [])[:5]:
+                register_domain(dom, "maryam", graph.root_id, "web_mention")
+            yield _sse("tool_data", {"tool": "maryam", "data": mr})
+            yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
+        if auto_chain and ptr_hosts and "aquatone" in active:
+            yield _sse("stage", {"tool": "aquatone", "state": "running"})
+            aq = await aquatone_tool.scan_targets(ptr_hosts[:3], ports_preset="small", take_screenshots=True)
+            summary["assets"] += aq.get("live_pages", 0)
+            yield _sse("tool_data", {"tool": "aquatone", "data": aq, "chained_from": "gdns"})
+            yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq.get("live_pages", 0)})
+        yield finish_event()
+        return
+
+    # --- KEYWORD / NAME / COMPANY / ADDRESS ---
+    if qtype == "keyword":
+        if "maryam" in active:
+            yield _sse("stage", {"tool": "maryam", "state": "running"})
+            mr = await maryam_tool.run_search(q, engines=["duckduckgo", "wikipedia", "github", "reddit", "stackoverflow"], limit=6)
+            for dom in (mr.get("domains") or [])[:10]:
+                register_domain(dom, "maryam", graph.root_id, "web_mention")
+            summary["assets"] += mr.get("total_results", 0)
+            yield _sse("tool_data", {"tool": "maryam", "data": mr})
+            yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
+        yield finish_event()
+        return
 
     # --- DRIVE ---
     if qtype == "drive":
@@ -141,17 +365,30 @@ async def stream_unified_pipeline(
                     graph.add_edge(graph.root_id, gid, u.get("role", "user"))
         yield _sse("tool_data", {"tool": "ghunt_drive", "data": res})
         yield _sse("stage", {"tool": "ghunt_drive", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
-        summary["emails"] = len(discovered_emails)
-        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": sorted(discovered_emails)})
+        if auto_chain and discovered_emails:
+            chain_em = sorted(discovered_emails)[0]
+            if "email_verify" in active:
+                yield _sse("stage", {"tool": "email_verify", "state": "running"})
+                ev_res = await email_verify_tool.verify_email(chain_em, check_smtp=False, check_gravatar=True)
+                yield _sse("tool_data", {"tool": "email_verify", "data": ev_res, "chained_from": "drive"})
+                yield _sse("stage", {"tool": "email_verify", "state": "done", "count": ev_res.get("is_reachable", "ok")})
+        yield finish_event()
         return
 
-    # --- BSSID ---
+    # --- BSSID (LOCATION) ---
     if qtype == "bssid":
         yield _sse("stage", {"tool": "ghunt_geo", "state": "running"})
         res = await run_cli_module("geolocate", ["-b", q], target_label=q)
         yield _sse("tool_data", {"tool": "ghunt_geo", "data": res})
         yield _sse("stage", {"tool": "ghunt_geo", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
-        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        norm = res.get("normalized") or {} if res.get("ok") else {}
+        lat, lng = norm.get("latitude"), norm.get("longitude")
+        if auto_chain and lat is not None and lng is not None:
+            geo = await reverse_geocode_coords(float(lat), float(lng))
+            lnid = graph.add_node(f"loc:{lat},{lng}", f"{lat}, {lng}", "location", "ghunt", url=geo["osm_url"])
+            graph.add_edge(graph.root_id, lnid, "geolocated")
+            yield _sse("tool_data", {"tool": "location", "data": geo, "chained_from": "ghunt_geo"})
+        yield finish_event()
         return
 
     # --- GAIA ---
@@ -160,25 +397,52 @@ async def stream_unified_pipeline(
         res = await run_cli_module("gaia", [q], target_label=q)
         yield _sse("tool_data", {"tool": "ghunt_gaia", "data": res})
         yield _sse("stage", {"tool": "ghunt_gaia", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
-        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        yield finish_event()
         return
 
     # --- PHONE ---
     if qtype == "phone":
         yield _sse("stage", {"tool": "sylva_phone", "state": "running"})
         res = await sylva_tool.analyze_phone(q, region="IN", veriphone_key=cfg.get("veriphone_key", ""))
+        if res.get("country"):
+            lnid = graph.add_node(f"loc:{res['country']}", str(res["country"]), "location", "sylva")
+            graph.add_edge(graph.root_id, lnid, "country")
         yield _sse("tool_data", {"tool": "sylva_phone", "data": res})
         yield _sse("stage", {"tool": "sylva_phone", "state": "done", "count": 1 if res.get("valid") else 0})
-        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        if "maryam" in active:
+            yield _sse("stage", {"tool": "maryam", "state": "running"})
+            mr = await maryam_tool.run_search(q, engines=["duckduckgo", "reddit"], limit=5)
+            for dom in (mr.get("domains") or [])[:5]:
+                register_domain(dom, "maryam", graph.root_id, "web_mention")
+            yield _sse("tool_data", {"tool": "maryam", "data": mr, "chained_from": "phone"})
+            yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
+        yield finish_event()
         return
 
-    # --- DOMAIN ---
+    # --- DOMAIN (FULL INTERCONNECTED DOMAIN SUITE) ---
     if qtype == "domain":
+        if "gdns" in active:
+            yield _sse("stage", {"tool": "gdns", "state": "running"})
+            try:
+                gr = await gdns_tool.run_lookup([q], rtype="ANY", resolver="google")
+                for h in (gr.get("domains") or []):
+                    register_domain(h, "gdns", graph.root_id, "doh")
+                summary["assets"] += gr.get("answers_count", 0)
+                yield _sse("tool_data", {"tool": "gdns", "data": gr})
+                yield _sse("stage", {"tool": "gdns", "state": "done", "count": gr.get("answers_count", 0)})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "gdns", "data": {"error": str(exc), "answers": []}})
+                yield _sse("stage", {"tool": "gdns", "state": "error", "count": 0})
         if "sylva" in active:
             yield _sse("stage", {"tool": "sylva_domain", "state": "running"})
             dom = sylva_tool.analyze_domain(q)
             yield _sse("tool_data", {"tool": "sylva_domain", "data": dom})
             yield _sse("stage", {"tool": "sylva_domain", "state": "done", "count": 1})
+        if "maryam" in active:
+            yield _sse("stage", {"tool": "maryam", "state": "running"})
+            mr = await maryam_tool.run_search(q, engines=["rdap", "duckduckgo", "github"], limit=4)
+            yield _sse("tool_data", {"tool": "maryam", "data": mr})
+            yield _sse("stage", {"tool": "maryam", "state": "done", "count": mr.get("total_results", 0)})
         if "spiderdal" in active:
             yield _sse("stage", {"tool": "spiderdal", "state": "running"})
             dal = await run_spiderdal_live(url=q, max_rounds=2)
@@ -212,7 +476,6 @@ async def stream_unified_pipeline(
                     if e.get("email"):
                         register_email(e["email"], "theharvester", graph.root_id, "harvested_email")
                 summary["assets"] += len(harv_hosts)
-                summary["emails"] = len(discovered_emails)
                 yield _sse("tool_data", {"tool": "theharvester", "data": hr})
                 yield _sse("stage", {"tool": "theharvester", "state": "done" if hr.get("ok") else "error", "count": len(harv_hosts) + len(hr.get("emails") or [])})
             except Exception as exc:
@@ -258,7 +521,6 @@ async def stream_unified_pipeline(
                     if e.get("email"):
                         register_email(e["email"], "bluto", graph.root_id, "hunter_email")
                 summary["assets"] += len(bluto_hosts)
-                summary["emails"] = len(discovered_emails)
                 yield _sse("tool_data", {"tool": "bluto", "data": br})
                 yield _sse("stage", {"tool": "bluto", "state": "done", "count": len(bluto_hosts)})
             except Exception as exc:
@@ -290,7 +552,14 @@ async def stream_unified_pipeline(
             summary["assets"] += aq.get("live_pages", 0)
             yield _sse("tool_data", {"tool": "aquatone", "data": aq})
             yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq.get("live_pages", 0)})
-        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        # Auto-chain first harvested email into Email Check!
+        if auto_chain and discovered_emails and "email_verify" in active:
+            chain_em = sorted(discovered_emails)[0]
+            yield _sse("stage", {"tool": "email_verify", "state": "running"})
+            ev_res = await email_verify_tool.verify_email(chain_em, check_smtp=False, check_gravatar=True)
+            yield _sse("tool_data", {"tool": "email_verify", "data": ev_res, "chained_from": "domain"})
+            yield _sse("stage", {"tool": "email_verify", "state": "done", "count": ev_res.get("is_reachable", "ok")})
+        yield finish_event()
         return
 
     # --- EMAIL OR USERNAME (FULL INTERCONNECTED PIPELINE) ---
@@ -299,14 +568,12 @@ async def stream_unified_pipeline(
     if is_email:
         discovered_emails.add(q.lower())
 
-    async def run_email_check(target_em: str) -> None:
-        yield_needed = await email_verify_tool.verify_email(target_em, check_smtp=False, check_gravatar=True)
-        return yield_needed
+    async def run_email_check(target_em: str) -> Dict[str, Any]:
+        return await email_verify_tool.verify_email(target_em, check_smtp=False, check_gravatar=True)
 
     async def run_ghunt_em(target_em: str) -> Dict[str, Any]:
         return await run_cli_module("email", [target_em], target_label=target_em)
 
-    # Kick off fast structured lookups concurrently
     bg_tasks: Dict[str, asyncio.Task[Any]] = {}
     if is_email and "email_verify" in active:
         yield _sse("stage", {"tool": "email_verify", "state": "running"})
@@ -317,8 +584,10 @@ async def stream_unified_pipeline(
     if "sylva" in active:
         yield _sse("stage", {"tool": "sylva", "state": "running"})
         bg_tasks["sylva"] = asyncio.create_task(sylva_tool.run_branch(q, depth=2, settings=cfg))
+    if "maryam" in active:
+        yield _sse("stage", {"tool": "maryam", "state": "running"})
+        bg_tasks["maryam"] = asyncio.create_task(maryam_tool.run_search(handle, engines=["duckduckgo", "github", "reddit", "stackoverflow"], limit=4))
 
-    # Stream Sherlock + WhatsMyName live in parallel via an asyncio.Queue
     queue: asyncio.Queue[Optional[Tuple[str, Dict[str, Any]]]] = asyncio.Queue()
     stream_workers: List[asyncio.Task[None]] = []
 
@@ -349,7 +618,6 @@ async def stream_unified_pipeline(
     emitted_bg: set[str] = set()
 
     while finished_pumps < len(stream_workers) or len(emitted_bg) < len(bg_tasks):
-        # Emit any completed background task immediately
         for name, task in bg_tasks.items():
             if name in emitted_bg or not task.done():
                 continue
@@ -371,6 +639,11 @@ async def stream_unified_pipeline(
                         graph.add_edge(graph.root_id, gnid, "gaia_id")
                 yield _sse("tool_data", {"tool": "ghunt", "data": res})
                 yield _sse("stage", {"tool": "ghunt", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
+            elif name == "maryam":
+                for dom in (res.get("domains") or [])[:6]:
+                    register_domain(dom, "maryam", graph.root_id, "web_mention")
+                yield _sse("tool_data", {"tool": "maryam", "data": res})
+                yield _sse("stage", {"tool": "maryam", "state": "done", "count": res.get("total_results", 0)})
             elif name == "sylva":
                 gh = (res.get("github") or {}) if isinstance(res, dict) else {}
                 prof = gh.get("profile") or {}
@@ -429,16 +702,15 @@ async def stream_unified_pipeline(
                 if u not in seen_profile_urls:
                     seen_profile_urls.add(u)
                     summary["profiles"] += 1
-                nid = graph.add_node(f"profile:wmn:{payload.get('domain') or payload.get('site')}", payload.get("site", ""), "profile", "wmn", url=payload.get("url", ""), pivot=handle)
+                nid = graph.add_node(f"profile:wmn:{payload.get('site')}", payload.get("site", ""), "profile", "wmn", url=payload.get("url", ""), pivot=handle)
                 graph.add_edge(graph.root_id, nid, "wmn")
                 yield _sse("profile_hit", {"source": "wmn", **payload})
             yield _sse("progress", {"tool": "wmn", **payload.get("progress", {})})
         elif ev_name == "wmn_done":
             yield _sse("stage", {"tool": "wmn", "state": "done", "count": wmn_found})
 
-    # --- AUTO-CHAIN STEP (Interconnect discoveries across tools!) ---
+    # --- AUTO-CHAIN ---
     if auto_chain:
-        # 1) Newly leaked email from Sylva (when initial query was a username) -> Verify + GHunt!
         if not is_email and discovered_emails:
             chain_em = sorted(discovered_emails)[0]
             if "email_verify" in active:
@@ -457,41 +729,32 @@ async def stream_unified_pipeline(
                 yield _sse("tool_data", {"tool": "ghunt", "data": gh_res, "chained_from": "sylva"})
                 yield _sse("stage", {"tool": "ghunt", "state": "done" if gh_res.get("ok") else "error", "count": 1 if gh_res.get("ok") else 0})
 
-        # 2) Discovered blog/website -> SpiderDAL!
-        if discovered_domains and "spiderdal" in active:
+        if discovered_domains:
             dom_url = sorted(discovered_domains)[0]
-            yield _sse("stage", {"tool": "spiderdal", "state": "running"})
-            dal_res = await run_spiderdal_live(url=dom_url, max_rounds=1)
-            sites = (dal_res.get("data") or {}).get("sites") or []
-            pkgs = (dal_res.get("data") or {}).get("packages") or []
-            for p in pkgs:
-                pn = p.get("package_name", "")
-                if pn:
-                    nid = graph.add_node(f"pkg:{pn}", pn, "package", "ghunt", url=f"https://play.google.com/store/apps/details?id={pn}", pivot=pn)
-                    graph.add_edge(graph.root_id, nid, "dal_app")
-            summary["assets"] += len(sites) + len(pkgs)
-            yield _sse("tool_data", {"tool": "spiderdal", "data": dal_res, "chained_from": "sylva"})
-            yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+            dom_clean = dom_url.replace("https://", "").replace("http://", "").split("/", 1)[0]
+            if "gdns" in active:
+                yield _sse("stage", {"tool": "gdns", "state": "running"})
+                gr = await gdns_tool.run_lookup([dom_clean], rtype="A", resolver="google")
+                yield _sse("tool_data", {"tool": "gdns", "data": gr, "chained_from": "auto"})
+                yield _sse("stage", {"tool": "gdns", "state": "done", "count": gr.get("answers_count", 0)})
+            if "spiderdal" in active:
+                yield _sse("stage", {"tool": "spiderdal", "state": "running"})
+                dal_res = await run_spiderdal_live(url=dom_url, max_rounds=1)
+                sites = (dal_res.get("data") or {}).get("sites") or []
+                pkgs = (dal_res.get("data") or {}).get("packages") or []
+                for p in pkgs:
+                    pn = p.get("package_name", "")
+                    if pn:
+                        nid = graph.add_node(f"pkg:{pn}", pn, "package", "ghunt", url=f"https://play.google.com/store/apps/details?id={pn}", pivot=pn)
+                        graph.add_edge(graph.root_id, nid, "dal_app")
+                summary["assets"] += len(sites) + len(pkgs)
+                yield _sse("tool_data", {"tool": "spiderdal", "data": dal_res, "chained_from": "sylva"})
+                yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+            if "aquatone" in active:
+                yield _sse("stage", {"tool": "aquatone", "state": "running"})
+                aq_res = await aquatone_tool.scan_targets([dom_url], ports_preset="small", take_screenshots=True)
+                summary["assets"] += aq_res.get("live_pages", 0)
+                yield _sse("tool_data", {"tool": "aquatone", "data": aq_res, "chained_from": "sylva"})
+                yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq_res.get("live_pages", 0)})
 
-        # 3) Discovered blog/website -> Aquatone screenshot & tech fingerprint!
-        if discovered_domains and "aquatone" in active:
-            dom_url = sorted(discovered_domains)[0]
-            yield _sse("stage", {"tool": "aquatone", "state": "running"})
-            aq_res = await aquatone_tool.scan_targets([dom_url], ports_preset="small", take_screenshots=True)
-            summary["assets"] += aq_res.get("live_pages", 0)
-            yield _sse("tool_data", {"tool": "aquatone", "data": aq_res, "chained_from": "sylva"})
-            yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq_res.get("live_pages", 0)})
-
-    summary["emails"] = len(discovered_emails)
-    disposable_found = sorted(e for e in discovered_emails if disposable_tool.index.is_disposable(e))
-    summary["disposable_emails"] = len(disposable_found)
-    yield _sse(
-        "done",
-        {
-            "summary": summary,
-            "graph": graph.to_dict(),
-            "discovered_emails": sorted(discovered_emails),
-            "disposable_emails": disposable_found,
-            "discovered_domains": sorted(discovered_domains),
-        },
-    )
+    yield finish_event()

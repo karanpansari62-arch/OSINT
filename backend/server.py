@@ -77,7 +77,7 @@ async def api_tools() -> Dict[str, Any]:
 @app.get("/api/pipeline/stream")
 async def api_pipeline_stream(
     query: str = Query(..., min_length=1, max_length=300),
-    tools: str = Query("ghunt,email_verify,sherlock,wmn,sylva,spiderdal,aquatone"),
+    tools: str = Query("identity,email,domain,web,search"),
     auto_chain: bool = Query(True),
     include_nsfw: bool = Query(False),
     site_limit: int = Query(180, ge=20, le=700),

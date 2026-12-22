@@ -406,16 +406,20 @@
     toast('SESSION STATUS REFRESHED');
   });
 
-  // --- Live Auto-Detect Badge for Unified Scan Bar ---
+  // --- Live Auto-Detect Badge for Unified Scan Bar (11 target types) ---
   function detectClientType(v) {
     const s = (v || '').trim();
     if (!s) return 'AUTO';
     if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)) return 'EMAIL';
     if (s.includes('drive.google.com') || s.includes('docs.google.com')) return 'DRIVE';
     if (/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(s)) return 'BSSID';
+    if (/^-?\d{1,2}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(s)) return 'COORDS';
+    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(s) || (s.includes(':') && /^[0-9a-fA-F:]+$/.test(s))) return 'IP';
     if (/^\d{15,25}$/.test(s)) return 'GAIA';
     if (/^\+?[\d][\d\s\-\(\)]{6,20}$/.test(s) && (s.startsWith('+') || s.replace(/\D/g, '').length >= 8)) return 'PHONE';
+    if (/^[A-Za-z]{2}[\s-]?\d{1,2}[\s-]?[A-Za-z]{1,3}[\s-]?\d{4}$/.test(s)) return 'VEHICLE';
     if (s.includes('.') && !s.includes(' ') && !s.startsWith('@')) return 'DOMAIN';
+    if (s.includes(' ')) return 'QUERY';
     return 'USER';
   }
 
@@ -1838,6 +1842,10 @@
     fierce: 'Fierce',
     bluto: 'Bluto',
     xray: 'XRay',
+    gdns: 'gDNS',
+    maryam: 'Maryam',
+    location: 'Location',
+    vehicle: 'Vehicle',
     aquatone: 'Aquatone',
   };
 
@@ -1849,6 +1857,7 @@
     pgp: '#563466',
     subreddit: '#b45309',
     domain: '#1d3557',
+    location: '#0f766e',
     package: '#7f2b4b',
   };
 
@@ -2210,6 +2219,42 @@
           'SpiderDAL Assets',
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      } else if (tool === 'location') {
+        const links = [
+          d.gmaps_url ? `<a class="btn btn-xs btn-ghost" href="${esc(d.gmaps_url)}" target="_blank">Google Maps ↗</a>` : '',
+          d.osm_url ? `<a class="btn btn-xs btn-ghost" href="${esc(d.osm_url)}" target="_blank">OSM ↗</a>` : '',
+        ].join(' ');
+        addPipeIntelCard(
+          'Location Geocode',
+          `${chainTag}<span class="meta-tag">${esc(d.lat)}, ${esc(d.lng)}</span>`,
+          `<div class="mb-md">${esc(d.display_name || 'Address unavailable')}</div><div class="checks">${links}</div>`
+        );
+      } else if (tool === 'vehicle') {
+        addPipeIntelCard(
+          'Vehicle Plate (Format)',
+          `<span class="chip">${esc(d.normalized || '')}</span>`,
+          `${kvGrid({ State: d.state, RTO: d.rto_code, Series: d.series, Number: d.number })}
+           <div class="meta-tag mt-sm">${esc(d.note || '')}</div>
+           ${d.official_portal ? `<div class="mt-sm"><a class="btn btn-xs btn-primary-outline" href="${esc(d.official_portal)}" target="_blank">Official Parivahan ↗</a></div>` : ''}`
+        );
+      } else if (tool === 'gdns') {
+        const ans = d.answers || [];
+        addPipeIntelCard(
+          'gDNS (DoH)',
+          `${chainTag}<span class="meta-tag">${ans.length} answers · ${esc(d.resolver || 'google')}</span>`,
+          ans.length
+            ? `<div class="stack-gap">${ans.slice(0, 10).map((a) => `<div class="meta-tag mono"><strong>${esc(a.type)}</strong> ${esc(a.name)} → ${esc(a.data)} (TTL ${esc(String(a.ttl))})</div>`).join('')}</div>`
+            : '<div class="muted">No DNS answers</div>'
+        );
+      } else if (tool === 'maryam') {
+        const items = d.results || [];
+        addPipeIntelCard(
+          'Maryam OSINT Search',
+          `${chainTag}<span class="meta-tag">${items.length} results</span>`,
+          items.length
+            ? `<div class="stack-gap">${items.slice(0, 8).map((it) => `<div><div class="hit-title"><span class="chip">${esc(it.engine)}</span> ${it.url ? `<a href="${esc(it.url)}" target="_blank">${esc(it.title || it.url)}</a>` : esc(it.title || '')}</div>${it.snippet ? `<div class="meta-tag">${esc(it.snippet)}</div>` : ''}</div>`).join('')}</div>`
+            : '<div class="muted">No public mentions found</div>'
         );
       } else if (tool === 'theharvester') {
         const hs = d.host_names || [];

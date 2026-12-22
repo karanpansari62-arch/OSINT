@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=gdns1" />
+  <link rel="stylesheet" href="/static/styles.css?v=unified2" />
 </head>
 <body>
   <div class="app-shell">
@@ -72,7 +72,7 @@
         <div class="dispatch-box unified-hero">
           <div class="unified-input-row">
             <span class="type-badge" id="pipeTypeBadge">AUTO</span>
-            <input id="quickInput" class="input input-lg" type="text" placeholder="username · email · domain · phone · gaia · drive · bssid" />
+            <input id="quickInput" class="input input-lg" type="text" placeholder="domain · username · email · phone · IP · lat,lng · MAC · MH12DE1433 · name" />
             <select id="pipeLimit" class="select select-lg">
               <option value="100">Fast</option>
               <option value="200" selected>Balanced</option>
@@ -84,19 +84,12 @@
           </div>
 
           <div class="pipe-toggles">
-            <label class="toggle-chip active"><input type="checkbox" value="ghunt" checked /> GHunt</label>
-            <label class="toggle-chip active"><input type="checkbox" value="email_verify" checked /> Email Check</label>
-            <label class="toggle-chip active"><input type="checkbox" value="sherlock" checked /> Sherlock</label>
-            <label class="toggle-chip active"><input type="checkbox" value="wmn" checked /> WhatsMyName</label>
-            <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
-            <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
-            <label class="toggle-chip active"><input type="checkbox" value="theharvester" checked /> theHarvester</label>
-            <label class="toggle-chip active"><input type="checkbox" value="dnsrecon" checked /> DNSRecon</label>
-            <label class="toggle-chip active"><input type="checkbox" value="fierce" checked /> Fierce</label>
-            <label class="toggle-chip active"><input type="checkbox" value="bluto" checked /> Bluto</label>
-            <label class="toggle-chip active"><input type="checkbox" value="xray" checked /> XRay</label>
-            <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
-            <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
+            <label class="toggle-chip active" title="GHunt + Sherlock + WhatsMyName + Sylva"><input type="checkbox" value="identity" checked /> Identity</label>
+            <label class="toggle-chip active" title="Reacher Email Check + 35k Disposable Blocklist + GHunt"><input type="checkbox" value="email" checked /> Email</label>
+            <label class="toggle-chip active" title="gDNS + theHarvester + DNSRecon + Fierce + Bluto + XRay + SpiderDAL"><input type="checkbox" value="domain" checked /> Domain / DNS</label>
+            <label class="toggle-chip active" title="Aquatone Chromium Screenshots + Wappalyzer + Takeover"><input type="checkbox" value="web" checked /> Web</label>
+            <label class="toggle-chip active" title="Maryam 11 APIs + Reverse Geocode + Vehicle Format"><input type="checkbox" value="search" checked /> Search / Geo</label>
+            <label class="toggle-chip chain-chip active" title="Auto-chain discovered emails, domains, coordinates across tools"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
           </div>
 
           <!-- Live Pipeline Stage Rail -->
@@ -1091,6 +1084,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=gdns1"></script>
+  <script src="/static/app.js?v=unified2"></script>
 </body>
 </html>
