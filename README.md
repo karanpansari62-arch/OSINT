@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, `repos/theHarvester`, `repos/gdns`, `repos/phoneinfoga`, and `repos/CheatSheetSeries` (interconnected inside one Auto Case Desk).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, `repos/theHarvester`, `repos/gdns`, `repos/phoneinfoga`, `repos/CheatSheetSeries`, and `repos/Awesome-Hacking` (interconnected inside one Auto Case Desk).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -27,6 +27,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 19. **gDNS (DoH) (`web` plugin — `hrbrmstr/gdns`)** — Python port for **Google** & **Cloudflare DNS-over-HTTPS** (`A`, `AAAA`, `MX`, `NS`, `TXT`, `CNAME`, `SOA`, `PTR`, `SRV`, `CAA`, `DS`, `DNSKEY`, `ANY`), automatic IP→reverse PTR conversion, bulk lookups (up to 50), DNSSEC `AD`/`CD` flags, EDNS client subnet, and pivots to **Aquatone** & **Recon-ng**!
 20. **PhoneInfoga (`recon` plugin — `sundowndev/phoneinfoga` 2.11.0)** — Wraps `/usr/local/bin/phoneinfoga` automatically inside the Auto Case Desk for every phone number clue: local/E.164/international formats, country, optional OVH lookup, and grouped Google dork links (`Social media`, `Disposable providers`, `Reputation`, `Individuals`, `General`).
 21. **OWASP Cheat Sheet Series (`Guides` tab — `OWASP/CheatSheetSeries`)** — Searchable local reader for all **145 official defensive secure-coding & remediation cheat sheets** (CSP, HSTS, Auth, XSS/SQLi prevention, TLS, Docker, API security, etc.).
+22. **Awesome Security Directory (`Guides → Resource Directory` — `Hack-with-Github/Awesome-Hacking`)** — Read-only searchable directory of curated OSINT, AppSec, DevSecOps, detection engineering, forensics, threat-intel, and educational links (payload/exploit/cracking entries excluded).
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

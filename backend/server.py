@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -598,6 +598,11 @@ async def api_owasp_guides_read(slug: str) -> Dict[str, Any]:
     if not doc:
         raise HTTPException(status_code=404, detail="Guide not found.")
     return doc
+
+
+@app.get("/api/tools/awesome-dir/search")
+async def api_awesome_dir_search(q: str = Query("")) -> Dict[str, Any]:
+    return awesome_dir_tool.search_directory(q)
 
 
 @app.get("/api/tools/aquatone/meta")

@@ -3673,5 +3673,42 @@
     });
   }
 
+  // --- Guides Tabs + Curated Resource Directory (`repos/Awesome-Hacking`) ---
+  async function loadAwDir(query = '') {
+    try {
+      const r = await fetch(`/api/tools/awesome-dir/search?q=${encodeURIComponent(query)}`);
+      const d = await r.json();
+      if ($('#awMeta')) $('#awMeta').textContent = `${d.count} / ${d.total}`;
+      if (!$('#awTbody')) return;
+      $('#awTbody').innerHTML = (d.items || []).map((it) => `
+        <tr>
+          <td class="mono"><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)} ↗</a></td>
+          <td><span class="chip">${esc(it.section || 'Links')}</span></td>
+          <td class="meta-tag">${esc(it.description || '')}</td>
+        </tr>`).join('') || '<tr><td colspan="3" class="muted">No matching resources</td></tr>';
+    } catch { /* ignore */ }
+  }
+
+  $$('#guidesTabs .utab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      $$('#guidesTabs .utab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const isDir = tab.dataset.gd === 'dir';
+      if ($('#owaspSearchBar')) $('#owaspSearchBar').classList.toggle('hidden', isDir);
+      if ($('#owaspPane')) $('#owaspPane').classList.toggle('hidden', isDir);
+      if ($('#awSearchBar')) $('#awSearchBar').classList.toggle('hidden', !isDir);
+      if ($('#awPane')) $('#awPane').classList.toggle('hidden', !isDir);
+      if (isDir) loadAwDir($('#awSearch') ? $('#awSearch').value.trim() : '');
+    });
+  });
+
+  if ($('#awSearch')) {
+    let awTimer = null;
+    $('#awSearch').addEventListener('input', (e) => {
+      clearTimeout(awTimer);
+      awTimer = setTimeout(() => loadAwDir(e.target.value.trim()), 150);
+    });
+  }
+
   loadStatus();
 })();

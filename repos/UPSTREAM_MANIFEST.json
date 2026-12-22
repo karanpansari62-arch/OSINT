@@ -88,5 +88,10 @@
     "url": "https://github.com/OWASP/CheatSheetSeries.git",
     "commit": "9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0",
     "branch": "master"
+  },
+  "Awesome-Hacking": {
+    "url": "https://github.com/Hack-with-Github/Awesome-Hacking.git",
+    "commit": "440486fd08b0a0d9ad9a041a0bb234dcdf65dee2",
+    "branch": "master"
   }
 }

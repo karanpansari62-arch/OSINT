@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=owasp1" />
+  <link rel="stylesheet" href="/static/styles.css?v=awdir1" />
 </head>
 <body>
   <div class="app-shell">
@@ -1006,20 +1006,36 @@
         <div id="dynamicOutput" class="stack-gap"></div>
       </section>
 
-      <!-- DEFENSIVE REFERENCE: OWASP CHEAT SHEET SERIES -->
+      <!-- DEFENSIVE REFERENCE: OWASP CHEAT SHEET SERIES & RESOURCE DIRECTORY -->
       <section class="view" id="view-guides">
         <div class="dispatch-box">
-          <div class="dispatch-row">
+          <div class="underline-tabs" id="guidesTabs">
+            <button class="utab active" data-gd="owasp">OWASP Guides</button>
+            <button class="utab" data-gd="dir">Resource Directory</button>
+          </div>
+          <div id="owaspSearchBar" class="dispatch-row mt-md">
             <input id="owaspSearch" class="input input-lg" type="text" placeholder="Search 145 OWASP Cheat Sheets (CSP, HSTS, Auth, XSS, Docker, TLS…)" autocomplete="off" />
             <span class="meta-tag" id="owaspMeta">—</span>
           </div>
+          <div id="awSearchBar" class="dispatch-row mt-md hidden">
+            <input id="awSearch" class="input input-lg" type="text" placeholder="Filter curated security/OSINT learning links…" autocomplete="off" />
+            <span class="meta-tag" id="awMeta">—</span>
+          </div>
         </div>
-        <div class="two-col" style="grid-template-columns:360px 1fr;">
+        <div id="owaspPane" class="two-col" style="grid-template-columns:360px 1fr;">
           <div class="sheet" style="padding:0;">
             <div class="pipe-scroll" id="owaspList" style="max-height:640px;"></div>
           </div>
           <div class="sheet" id="owaspReader">
             <div class="empty-state">Select a cheat sheet from the list to read.</div>
+          </div>
+        </div>
+        <div id="awPane" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:620px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Resource</th><th>Section</th><th>Description</th></tr></thead>
+              <tbody id="awTbody"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -1069,6 +1085,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=owasp1"></script>
+  <script src="/static/app.js?v=awdir1"></script>
 </body>
 </html>
