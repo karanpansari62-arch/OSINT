@@ -96,6 +96,25 @@ async def api_pipeline_stream(
     )
 
 
+@app.get("/api/report/stream")
+async def api_report_stream(
+    query: str = Query(..., min_length=1, max_length=2000),
+    auto_chain: bool = Query(True),
+    include_nsfw: bool = Query(False),
+    site_limit: int = Query(200, ge=20, le=700),
+) -> StreamingResponse:
+    return StreamingResponse(
+        pipeline.stream_unified_case(
+            raw_text=query,
+            site_limit=site_limit,
+            auto_chain=auto_chain,
+            include_nsfw=include_nsfw,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
+
+
 class SylvaRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=500)
     mode: str = Field(default="branch", pattern="^(branch|github|reddit|pgp|phone|domain|patterns)$")
@@ -672,6 +691,7 @@ async def api_wmn_stream(
     )
 
 
+
 @app.get("/api/tools/sherlock/stats")
 async def api_sherlock_stats() -> Dict[str, Any]:
     return sherlock_tool.catalog.stats()
@@ -700,6 +720,7 @@ async def api_sherlock_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )
+
 
 
 @app.post("/api/ghunt/email")

@@ -3,94 +3,64 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=unified2" />
+  <title>OSINT</title>
+  <link rel="stylesheet" href="/static/styles.css?v=case1" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Scalable Grouped Sidebar -->
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-row">
-          <div class="brand-mark">GH</div>
-          <div>
-            <div class="brand-name">GHUNT</div>
-            <div class="brand-sub" id="brandEdition">2.3.4</div>
-          </div>
-        </div>
-      </div>
-
-      <button class="cmd-trigger" id="btnOpenCmd" type="button">
-        <span>Search tools…</span>
-        <kbd>Ctrl+K</kbd>
-      </button>
-
-      <nav class="nav nav-scroll" aria-label="Tools">
-        <button class="nav-item active" data-view="overview">
-          <span class="nav-num">01</span>
-          <span class="nav-text">Home</span>
-        </button>
-
-        <!-- Populated automatically from /api/tools -->
-        <div id="dynamicNavGroups"></div>
-
-        <div class="nav-group-label">System</div>
-        <button class="nav-item" data-view="session">
-          <span class="nav-num">S1</span>
-          <span class="nav-text">Session</span>
-          <span class="nav-tag" id="navSessionBadge">—</span>
-        </button>
-        <button class="nav-item" data-view="dossiers">
-          <span class="nav-num">S2</span>
-          <span class="nav-text">Saved</span>
-          <span class="nav-tag" id="navDossiersCount">0</span>
-        </button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="footer-status-row">
-          <span class="footer-source" id="navVersion">v—</span>
-          <span class="status-stamp" id="sideAuthPill">...</span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Main Workspace -->
+    <!-- Full-Width Minimal Workspace (No left tool-picker sidebar) -->
     <main class="main">
       <header class="topbar">
-        <h1 id="pageTitle">Home</h1>
+        <div class="topbar-brand">
+          <div class="brand-row" style="cursor:pointer;" id="brandHome">
+            <div class="brand-mark">OS</div>
+            <div>
+              <div class="brand-name">OSINT</div>
+              <div class="brand-sub" id="brandEdition">Auto Case Desk</div>
+            </div>
+          </div>
+          <nav class="topbar-nav" aria-label="Primary">
+            <button class="top-nav-btn active" data-view="overview">Scan</button>
+            <button class="top-nav-btn" data-view="dossiers">Saved <span id="navDossiersCount">0</span></button>
+            <button class="top-nav-btn" data-view="session">Session <span id="navSessionBadge">—</span></button>
+          </nav>
+        </div>
         <div class="topbar-actions">
+          <span class="status-stamp" id="sideAuthPill">...</span>
+          <button class="btn btn-ghost" id="btnPrintReport">Print / PDF</button>
           <button class="btn btn-primary-outline" id="btnSaveDossier">Save</button>
           <button class="btn btn-ghost" id="btnExportJson">JSON</button>
           <button class="btn btn-ghost" id="btnRefreshStatus">Refresh</button>
         </div>
       </header>
 
-      <!-- HOME: UNIFIED INTERCONNECTED COMMAND DESK -->
+      <!-- HOME: AUTO MULTI-INPUT CASE DESK (ONE REPORT) -->
       <section class="view active" id="view-overview">
-        <!-- Unified Scan Bar -->
         <div class="dispatch-box unified-hero">
-          <div class="unified-input-row">
-            <span class="type-badge" id="pipeTypeBadge">AUTO</span>
-            <input id="quickInput" class="input input-lg" type="text" placeholder="domain · username · email · phone · IP · lat,lng · MAC · MH12DE1433 · name" />
-            <select id="pipeLimit" class="select select-lg">
-              <option value="100">Fast</option>
-              <option value="200" selected>Balanced</option>
-              <option value="450">Deep</option>
-              <option value="700">Full</option>
-            </select>
-            <button id="btnRunPipe" class="btn btn-primary btn-lg">Scan All →</button>
-            <button id="btnStopPipe" class="btn btn-danger btn-lg hidden">Stop</button>
+          <textarea
+            id="quickInput"
+            class="input case-textarea"
+            rows="3"
+            placeholder="Jitni info hai yahan daal do (ek line me ek ya mixed):&#10;name · username · email · phone · domain · IP · MH12DE1433 · 28.6139, 77.2090 · address · MAC · Drive URL"
+          ></textarea>
+          <div class="toolbar-row" style="margin-top:10px;">
+            <div class="checks">
+              <span class="type-badge" id="pipeTypeBadge">AUTO</span>
+              <select id="pipeLimit" class="select select-sm">
+                <option value="100">Fast</option>
+                <option value="200" selected>Balanced</option>
+                <option value="450">Deep</option>
+                <option value="700">Full</option>
+              </select>
+            </div>
+            <div class="checks">
+              <button id="btnRunPipe" class="btn btn-primary btn-lg">Auto Scan →</button>
+              <button id="btnStopPipe" class="btn btn-danger btn-lg hidden">Stop</button>
+            </div>
           </div>
 
-          <div class="pipe-toggles">
-            <label class="toggle-chip active" title="GHunt + Sherlock + WhatsMyName + Sylva"><input type="checkbox" value="identity" checked /> Identity</label>
-            <label class="toggle-chip active" title="Reacher Email Check + 35k Disposable Blocklist + GHunt"><input type="checkbox" value="email" checked /> Email</label>
-            <label class="toggle-chip active" title="gDNS + theHarvester + DNSRecon + Fierce + Bluto + XRay + SpiderDAL"><input type="checkbox" value="domain" checked /> Domain / DNS</label>
-            <label class="toggle-chip active" title="Aquatone Chromium Screenshots + Wappalyzer + Takeover"><input type="checkbox" value="web" checked /> Web</label>
-            <label class="toggle-chip active" title="Maryam 11 APIs + Reverse Geocode + Vehicle Format"><input type="checkbox" value="search" checked /> Search / Geo</label>
-            <label class="toggle-chip chain-chip active" title="Auto-chain discovered emails, domains, coordinates across tools"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
-          </div>
+          <!-- Live auto-detected clues preview -->
+          <div class="clue-chips hidden" id="cluePreview"></div>
 
           <!-- Live Pipeline Stage Rail -->
           <div class="stage-rail hidden" id="pipeStages"></div>
@@ -116,11 +86,11 @@
           </div>
         </div>
 
-        <!-- Unified Results Switcher (Feed / Graph) -->
+        <!-- Unified Single Case Report -->
         <div id="pipeResultsWrap" class="hidden stack-gap">
           <div class="tool-bar-row">
             <div class="underline-tabs" id="pipeViewTabs">
-              <button class="utab active" data-pv="feed">Live Feed</button>
+              <button class="utab active" data-pv="feed">Full Report</button>
               <button class="utab" data-pv="graph">Graph</button>
             </div>
             <div class="filter-row" style="margin-bottom:6px;">
@@ -129,16 +99,16 @@
             </div>
           </div>
 
-          <!-- Feed -->
-          <div id="pipeFeedPane" class="two-col">
-            <div class="sheet" style="padding:0;">
+          <!-- Report View -->
+          <div id="pipeFeedPane" class="stack-gap">
+            <div id="pipeIntelCards" class="stack-gap"></div>
+            <div class="sheet hidden" id="pipeProfilesSheet" style="padding:0;">
               <div class="sheet-head" style="padding:14px 18px;margin-bottom:0;">
-                <h2>Profiles</h2>
+                <h2>Profiles & Accounts</h2>
                 <span class="meta-tag" id="pipeProfilesCount">0</span>
               </div>
               <div class="pipe-scroll" id="pipeProfilesList"></div>
             </div>
-            <div class="stack-gap" id="pipeIntelCards"></div>
           </div>
 
           <!-- Unified Correlation Graph -->
@@ -161,13 +131,9 @@
             </div>
           </div>
         </div>
-
-        <!-- Quick Tools Launcher -->
-        <div class="tool-bar-row">
-          <div class="underline-tabs" id="catFilterTabs"></div>
-          <input id="toolFilterInput" class="input input-sm tool-search" type="text" placeholder="Filter tools…" />
-        </div>
-        <div class="module-grid" id="overviewModules"></div>
+        <div class="hidden" id="catFilterTabs"></div>
+        <div class="hidden" id="overviewModules"></div>
+        <h1 class="hidden" id="pageTitle">Home</h1>
 
         <!-- Hidden legacy select kept safe for dynamic nav -->
         <select id="quickModule" class="hidden"></select>
@@ -1084,6 +1050,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=unified2"></script>
+  <script src="/static/app.js?v=case1"></script>
 </body>
 </html>

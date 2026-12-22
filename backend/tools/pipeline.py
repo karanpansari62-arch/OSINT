@@ -758,3 +758,232 @@ async def stream_unified_pipeline(
                 yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq_res.get("live_pages", 0)})
 
     yield finish_event()
+
+
+LABEL_PREFIX_RE = re.compile(
+    r"^(?:email|mail|user|username|handle|domain|site|url|ip|phone|mobile|tel|num|number|loc|location|addr|address|coords|bssid|mac|gaia|drive|vehicle|car|bike|plate|rto|name|company|org|query|q)\s*:\s*",
+    re.IGNORECASE,
+)
+ADDRESS_HINT_RE = re.compile(
+    r"\b(road|rd|street|st|avenue|ave|lane|ln|marg|nagar|sector|block|colony|park|plaza|tower|floor|near|opp|pin|pincode|zip|city|dist|district|state|india|delhi|mumbai|pune|bangalore|bengaluru|hyderabad|chennai|kolkata|ahmedabad|jaipur|surat|lucknow|usa|uk|london|ny|ca)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_clues(raw_text: str, max_clues: int = 12) -> List[Dict[str, str]]:
+    """Split freeform / multi-line / mixed user input into typed OSINT clues.
+
+    Preserves `lat, lng` coordinates and comma-containing street addresses while
+    splitting newline/semicolon-separated entries and stripping optional `label:` prefixes.
+    """
+    text = (raw_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return []
+
+    raw_parts: List[str] = []
+    for line in text.split("\n"):
+        ln = line.strip()
+        if not ln:
+            continue
+        # Split on semicolons first (never breaks addresses/coords)
+        for seg in ln.split(";"):
+            s = seg.strip()
+            if not s:
+                continue
+            s_clean = LABEL_PREFIX_RE.sub("", s).strip()
+            if not s_clean:
+                continue
+            # If line has commas, preserve if it's a single coord pair or looks like an address
+            if "," in s_clean and not COORDS_RE.fullmatch(s_clean) and not ADDRESS_HINT_RE.search(s_clean):
+                comma_items = [c.strip() for c in s_clean.split(",") if c.strip()]
+                if len(comma_items) >= 2 and all(len(c) < 60 and " " not in c for c in comma_items):
+                    raw_parts.extend(comma_items)
+                    continue
+            raw_parts.append(s_clean)
+
+    clues: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    for p in raw_parts:
+        key = p.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        ctype = detect_target_type(p)
+        clues.append({"value": p, "type": ctype})
+        if len(clues) >= max_clues:
+            break
+    return clues
+
+
+async def forward_geocode_address(query: str) -> Optional[Dict[str, Any]]:
+    try:
+        async with httpx.AsyncClient(timeout=8.0, headers={"User-Agent": "GHunt-Dossier-Local/1.0"}) as client:
+            r = await client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": query, "format": "jsonv2", "limit": 1, "addressdetails": 1},
+            )
+            if r.status_code == 200:
+                arr = r.json()
+                if isinstance(arr, list) and arr:
+                    hit = arr[0]
+                    lat, lng = float(hit["lat"]), float(hit["lon"])
+                    return {
+                        "lat": lat,
+                        "lng": lng,
+                        "display_name": str(hit.get("display_name") or ""),
+                        "address": hit.get("address") or {},
+                        "gmaps_url": f"https://www.google.com/maps?q={lat},{lng}",
+                        "osm_url": f"https://www.openstreetmap.org/?mlat={lat}&mlon={lng}#map=15/{lat}/{lng}",
+                    }
+    except Exception:
+        pass
+    return None
+
+
+async def stream_unified_case(
+    raw_text: str,
+    site_limit: int = 200,
+    auto_chain: bool = True,
+    include_nsfw: bool = False,
+) -> AsyncIterator[str]:
+    """Single-call multi-input Auto-Scan orchestrator returning ONE unified case report."""
+    clues = parse_clues(raw_text)
+    if not clues:
+        yield _sse("error", {"error": "No valid clues provided."})
+        return
+
+    case_label = clues[0]["value"] if len(clues) == 1 else f"Case ({len(clues)} clues)"
+    master_graph = CorrelationGraph(case_label, root_type="target")
+    case_summary: Dict[str, Any] = {
+        "clues_count": len(clues),
+        "clues": clues,
+        "profiles": 0,
+        "emails": 0,
+        "disposable_emails": 0,
+        "assets": 0,
+        "locations": 0,
+        "vehicles": 0,
+    }
+    all_emails: set[str] = set()
+    all_disposable: set[str] = set()
+    all_domains: set[str] = set()
+    seen_profiles: set[str] = set()
+
+    yield _sse("case_start", {"clues": clues, "case_label": case_label})
+
+    for idx, clue in enumerate(clues):
+        val = clue["value"]
+        ctype = clue["type"]
+        clue_nid = master_graph.add_node(f"clue:{ctype}:{val.lower()}", val, ctype if ctype in ("email", "domain", "location") else "target", "input", pivot=val)
+        master_graph.add_edge(master_graph.root_id, clue_nid, ctype)
+        yield _sse("clue_start", {"index": idx, "total": len(clues), "value": val, "type": ctype})
+
+        if ctype == "vehicle":
+            case_summary["vehicles"] += 1
+        elif ctype == "coords":
+            case_summary["locations"] += 1
+
+        # For address/place keywords, try OSM forward geocoding right before Maryam!
+        if ctype == "keyword" and ADDRESS_HINT_RE.search(val):
+            yield _sse("stage", {"tool": "location", "state": "running", "clue": val})
+            geo = await forward_geocode_address(val)
+            if geo:
+                case_summary["locations"] += 1
+                lnid = master_graph.add_node(
+                    f"loc:{geo['lat']},{geo['lng']}",
+                    (geo.get("address") or {}).get("city") or val[:28],
+                    "location",
+                    "osm",
+                    url=geo["osm_url"],
+                )
+                master_graph.add_edge(clue_nid, lnid, "geocoded")
+                yield _sse("tool_data", {"tool": "location", "clue": val, "data": geo})
+                yield _sse("stage", {"tool": "location", "state": "done", "count": 1, "clue": val})
+            else:
+                yield _sse("stage", {"tool": "location", "state": "done", "count": 0, "clue": val})
+
+        # Stream the full auto-selected pipeline for this clue and merge into the master report!
+        async for chunk in stream_unified_pipeline(
+            query=val,
+            enabled_tools=None,  # Auto-select ALL relevant tools for this clue!
+            auto_chain=auto_chain,
+            include_nsfw=include_nsfw,
+            site_limit=site_limit,
+        ):
+            lines = [ln for ln in chunk.strip().splitlines() if ln]
+            ev_name = ""
+            data_raw = ""
+            for ln in lines:
+                if ln.startswith("event: "):
+                    ev_name = ln[7:].strip()
+                elif ln.startswith("data: "):
+                    data_raw = ln[6:].strip()
+            if not ev_name or not data_raw or ev_name == "start":
+                continue
+            try:
+                payload = json.loads(data_raw)
+            except Exception:
+                continue
+
+            if ev_name == "stage":
+                payload["clue"] = val
+                yield _sse("stage", payload)
+            elif ev_name == "profile_hit":
+                u = (payload.get("url") or "").lower().rstrip("/")
+                if u and u not in seen_profiles:
+                    seen_profiles.add(u)
+                    case_summary["profiles"] += 1
+                payload["clue"] = val
+                yield _sse("profile_hit", payload)
+            elif ev_name == "tool_data":
+                payload["clue"] = val
+                if payload.get("tool") == "location" and ctype != "coords":
+                    case_summary["locations"] += 1
+                yield _sse("tool_data", payload)
+            elif ev_name == "done":
+                sub_sum = payload.get("summary") or {}
+                case_summary["assets"] += int(sub_sum.get("assets") or 0)
+                for em in (payload.get("discovered_emails") or []):
+                    all_emails.add(em)
+                for dem in (payload.get("disposable_emails") or []):
+                    all_disposable.add(dem)
+                for dm in (payload.get("discovered_domains") or []):
+                    all_domains.add(dm)
+                # Merge clue subgraph into the single master case graph!
+                sub_g = payload.get("graph") or {}
+                id_map: Dict[str, str] = {}
+                for n in (sub_g.get("nodes") or []):
+                    oid = n.get("id", "")
+                    if not oid:
+                        continue
+                    if oid.startswith("target:"):
+                        id_map[oid] = clue_nid
+                    else:
+                        id_map[oid] = oid
+                        master_graph.add_node(
+                            oid,
+                            n.get("label", ""),
+                            n.get("type", "domain"),
+                            n.get("source", ""),
+                            url=n.get("url", ""),
+                            pivot=n.get("pivot", ""),
+                        )
+                for e in (sub_g.get("edges") or []):
+                    s = id_map.get(e.get("source", ""), e.get("source", ""))
+                    t = id_map.get(e.get("target", ""), e.get("target", ""))
+                    if s and t:
+                        master_graph.add_edge(s, t, e.get("label", "linked"))
+
+    case_summary["emails"] = len(all_emails)
+    case_summary["disposable_emails"] = len(all_disposable)
+    yield _sse(
+        "done",
+        {
+            "summary": case_summary,
+            "clues": clues,
+            "graph": master_graph.to_dict(),
+            "discovered_emails": sorted(all_emails),
+            "disposable_emails": sorted(all_disposable),
+            "discovered_domains": sorted(all_domains),
+        },
+    )

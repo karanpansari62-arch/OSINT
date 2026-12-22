@@ -112,9 +112,105 @@ pre {
    App Grid Shell
    ============================================================================ */
 .app-shell {
-  display: grid;
-  grid-template-columns: 268px 1fr;
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.top-nav-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: all .14s ease;
+}
+
+.top-nav-btn:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.top-nav-btn.active {
+  background: var(--ink);
+  color: #faf8f4;
+  border-color: var(--ink);
+}
+
+.case-textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.55;
+  padding: 13px 16px;
+}
+
+.clue-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.clue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule-strong);
+  background: var(--sheet);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.clue-chip b {
+  color: var(--accent);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.report-section-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  border-bottom: 1.5px solid var(--ink);
+  padding-bottom: 6px;
+  margin-top: 6px;
+}
+
+@media print {
+  .topbar-nav, .topbar-actions, .dispatch-box, .stage-rail, .toast, #pipeViewTabs, #btnSyncRecon, #pipeProfileFilter, #btnUniRelayout {
+    display: none !important;
+  }
+  .main { padding: 0 !important; max-width: 100% !important; }
+  body { background: #fff !important; }
+  .sheet { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; }
 }
 
 /* ============================================================================
@@ -394,8 +490,9 @@ pre {
 
 .main {
   padding: 26px 36px 48px;
-  max-width: 1380px;
+  max-width: 1280px;
   width: 100%;
+  margin: 0 auto;
 }
 
 .topbar {

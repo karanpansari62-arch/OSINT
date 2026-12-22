@@ -72,7 +72,7 @@
   };
 
   function switchView(view, titleOverride = '') {
-    $$('.nav-item').forEach((b) => {
+    $$('.nav-item, .top-nav-btn').forEach((b) => {
       const match = b.dataset.view === view && (!state.activeDynamicTool || b.dataset.toolId === state.activeDynamicTool.id);
       b.classList.toggle('active', view === 'dynamic' ? match : b.dataset.view === view && !b.dataset.toolId);
     });
@@ -263,27 +263,31 @@
     });
   }
 
-  $('#btnOpenCmd').addEventListener('click', openCmd);
-  $('#cmdOverlay').addEventListener('click', (e) => { if (e.target.id === 'cmdOverlay') closeCmd(); });
-  $('#cmdInput').addEventListener('input', (e) => renderCmdList(e.target.value));
-  $('#cmdInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeCmd();
-    if (e.key === 'Enter') {
-      const first = $('#cmdList .cmd-item');
-      if (first) first.click();
-    }
-  });
+  if ($('#btnOpenCmd')) $('#btnOpenCmd').addEventListener('click', openCmd);
+  if ($('#btnPrintReport')) $('#btnPrintReport').addEventListener('click', () => window.print());
+  if ($('#brandHome')) $('#brandHome').addEventListener('click', () => switchView('overview'));
+  if ($('#cmdOverlay')) $('#cmdOverlay').addEventListener('click', (e) => { if (e.target.id === 'cmdOverlay') closeCmd(); });
+  if ($('#cmdInput')) {
+    $('#cmdInput').addEventListener('input', (e) => renderCmdList(e.target.value));
+    $('#cmdInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeCmd();
+      if (e.key === 'Enter') {
+        const first = $('#cmdList .cmd-item');
+        if (first) first.click();
+      }
+    });
+  }
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      if ($('#cmdOverlay').classList.contains('hidden')) openCmd();
+      if ($('#cmdOverlay') && $('#cmdOverlay').classList.contains('hidden')) openCmd();
       else closeCmd();
-    } else if (e.key === 'Escape' && !$('#cmdOverlay').classList.contains('hidden')) {
+    } else if (e.key === 'Escape' && $('#cmdOverlay') && !$('#cmdOverlay').classList.contains('hidden')) {
       closeCmd();
     }
   });
 
-  $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+  $$('.nav-item, .top-nav-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   $$('[data-jump]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.jump)));
 
   function kvGrid(obj) {
@@ -358,12 +362,12 @@
       state.categories = reg.categories || [];
       state.tools = reg.tools || [];
 
-      $('#navVersion').textContent = `v${st.version}`;
-      $('#brandEdition').textContent = st.version;
-      $('#kpiVersion').textContent = `v${st.version}`;
-      $('#kpiTools').textContent = state.tools.length;
-      $('#kpiSession').textContent = st.creds_complete ? 'OK' : 'AUTH';
-      $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
+      if ($('#navVersion')) $('#navVersion').textContent = `v${st.version}`;
+      if ($('#brandEdition')) $('#brandEdition').textContent = `Auto Case Desk · ${state.tools.length} tools`;
+      if ($('#kpiVersion')) $('#kpiVersion').textContent = `v${st.version}`;
+      if ($('#kpiTools')) $('#kpiTools').textContent = state.tools.length;
+      if ($('#kpiSession')) $('#kpiSession').textContent = st.creds_complete ? 'OK' : 'AUTH';
+      if ($('#kpiDossiers')) $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
       $('#navDossiersCount').textContent = st.dossiers_count ?? 0;
       $('#navSessionBadge').textContent = st.creds_complete ? 'OK' : 'AUTH';
 
@@ -423,12 +427,58 @@
     return 'USER';
   }
 
-  $('#quickInput').addEventListener('input', () => {
-    const el = $('#pipeTypeBadge');
-    if (el) el.textContent = detectClientType($('#quickInput').value);
-  });
+  const LABEL_PREFIX_RE = /^(?:email|mail|user|username|handle|domain|site|url|ip|phone|mobile|tel|num|number|loc|location|addr|address|coords|bssid|mac|gaia|drive|vehicle|car|bike|plate|rto|name|company|org|query|q)\s*:\s*/i;
+  const ADDR_HINT_RE = /\b(road|rd|street|st|avenue|ave|lane|ln|marg|nagar|sector|block|colony|park|plaza|tower|floor|near|opp|pin|pincode|zip|city|dist|district|state|india|delhi|mumbai|pune|bangalore|bengaluru|hyderabad|chennai|kolkata|ahmedabad|jaipur|surat|lucknow|usa|uk|london|ny|ca)\b/i;
+
+  function parseClientClues(raw) {
+    const text = (raw || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!text) return [];
+    const parts = [];
+    text.split('\n').forEach((line) => {
+      const ln = line.trim();
+      if (!ln) return;
+      ln.split(';').forEach((seg) => {
+        const sc = seg.trim().replace(LABEL_PREFIX_RE, '').trim();
+        if (!sc) return;
+        const isCoords = /^-?\d{1,2}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(sc);
+        if (sc.includes(',') && !isCoords && !ADDR_HINT_RE.test(sc)) {
+          const items = sc.split(',').map((c) => c.trim()).filter(Boolean);
+          if (items.length >= 2 && items.every((c) => c.length < 60 && !c.includes(' '))) {
+            parts.push(...items);
+            return;
+          }
+        }
+        parts.push(sc);
+      });
+    });
+    const out = [], seen = new Set();
+    parts.forEach((p) => {
+      const k = p.toLowerCase();
+      if (!seen.has(k) && out.length < 12) {
+        seen.add(k);
+        out.push({ value: p, type: detectClientType(p) });
+      }
+    });
+    return out;
+  }
+
+  function renderCluePreview() {
+    const clues = parseClientClues($('#quickInput').value);
+    const badge = $('#pipeTypeBadge');
+    const wrap = $('#cluePreview');
+    if (badge) badge.textContent = clues.length === 0 ? 'AUTO' : clues.length === 1 ? clues[0].type : `${clues.length} CLUES`;
+    if (!wrap) return;
+    if (!clues.length) { wrap.classList.add('hidden'); wrap.innerHTML = ''; return; }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = clues.map((c) => `<span class="clue-chip"><b>${esc(c.type)}</b> ${esc(c.value)}</span>`).join('');
+  }
+
+  $('#quickInput').addEventListener('input', renderCluePreview);
   $('#quickInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && $('#btnRunPipe')) $('#btnRunPipe').click();
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && $('#btnRunPipe')) {
+      e.preventDefault();
+      $('#btnRunPipe').click();
+    }
   });
 
   // --- Build Visual Investigation Timeline from GHunt Profile ---
@@ -2070,7 +2120,7 @@
 
   window._pivotAll = (target) => {
     $('#quickInput').value = target;
-    $('#pipeTypeBadge').textContent = detectClientType(target);
+    renderCluePreview();
     switchView('overview');
     $('#btnRunPipe').click();
   };
@@ -2084,11 +2134,10 @@
 
   $('#btnRunPipe').addEventListener('click', () => {
     const q = $('#quickInput').value.trim();
-    if (!q) return toast('ENTER TARGET');
+    if (!q) return toast('ENTER INFO FIRST');
     stopPipe();
+    renderCluePreview();
 
-    const enabledTools = $$('.pipe-toggles input[value]:checked').map((i) => i.value);
-    const autoChain = Boolean($('#pipeChain') && $('#pipeChain').checked);
     const siteLimit = $('#pipeLimit').value || '200';
 
     pipeHits = [];
@@ -2096,6 +2145,7 @@
     Object.keys(pipeStageMap).forEach((k) => delete pipeStageMap[k]);
     $('#pipeIntelCards').innerHTML = '';
     $('#pipeResultsWrap').classList.remove('hidden');
+    if ($('#pipeProfilesSheet')) $('#pipeProfilesSheet').classList.add('hidden');
     $('#kpiProfiles').textContent = '0';
     $('#kpiEmails').textContent = '0';
     $('#kpiAssets').textContent = '0';
@@ -2108,23 +2158,29 @@
 
     const params = new URLSearchParams({
       query: q,
-      tools: enabledTools.join(','),
-      auto_chain: autoChain,
+      auto_chain: 'true',
       site_limit: siteLimit,
     });
-    const es = new EventSource(`/api/pipeline/stream?${params}`);
+    const es = new EventSource(`/api/report/stream?${params}`);
     pipeES = es;
 
-    es.addEventListener('start', (ev) => {
+    es.addEventListener('case_start', (ev) => {
       const d = JSON.parse(ev.data);
-      $('#pipeTypeBadge').textContent = (d.type || 'AUTO').toUpperCase();
+      const clues = d.clues || [];
+      $('#pipeTypeBadge').textContent = clues.length === 1 ? clues[0].type.toUpperCase() : `${clues.length} CLUES`;
       state.lastModule = 'pipeline';
-      state.lastTarget = d.query;
+      state.lastTarget = d.case_label || q.slice(0, 80);
+    });
+
+    es.addEventListener('clue_start', (ev) => {
+      const d = JSON.parse(ev.data);
+      toast(`SCANNING ${d.index + 1}/${d.total}: ${d.type.toUpperCase()}`);
     });
 
     es.addEventListener('stage', (ev) => {
       const d = JSON.parse(ev.data);
-      pipeStageMap[d.tool] = { state: d.state, count: d.count };
+      const key = d.tool;
+      pipeStageMap[key] = { state: d.state, count: d.count };
       renderPipeStages();
     });
 
@@ -2134,6 +2190,7 @@
       if (pipeSeenUrls.has(normUrl)) return;
       pipeSeenUrls.add(normUrl);
       pipeHits.unshift(h);
+      if ($('#pipeProfilesSheet')) $('#pipeProfilesSheet').classList.remove('hidden');
       $('#kpiProfiles').textContent = pipeHits.length;
       renderPipeProfiles();
     });
@@ -2142,7 +2199,8 @@
       const pkt = JSON.parse(ev.data);
       const tool = pkt.tool;
       const d = pkt.data || {};
-      const chainTag = pkt.chained_from ? `<span class="pill pill-amber">AUTO ← ${esc(pkt.chained_from)}</span>` : '';
+      const clueTag = pkt.clue ? `<span class="chip">${esc(pkt.clue.slice(0, 28))}</span>` : '';
+      const chainTag = `${clueTag}${pkt.chained_from ? `<span class="pill pill-amber">AUTO ← ${esc(pkt.chained_from)}</span>` : ''}`;
 
       if (tool === 'email_verify') {
         const badge = `${chainTag}${evBadge(d.is_reachable)}`;
