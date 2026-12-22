@@ -29,6 +29,7 @@
     xray: 'XRay',
     dnsrecon: 'DNSRecon',
     fierce: 'Fierce',
+    bluto: 'Bluto',
     recon_ng: 'Recon-ng',
     session: 'Session',
     dossiers: 'Saved',
@@ -83,6 +84,7 @@
     if (view === 'xray') loadXrayMeta();
     if (view === 'dnsrecon') loadDrMeta();
     if (view === 'fierce') loadFiMeta();
+    if (view === 'bluto') loadBlMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -1128,6 +1130,11 @@
       const fd = (d.data && d.data.data) || d.data || {};
       $('#fiInput').value = d.target || '';
       renderFiResult(fd);
+    } else if (d.module === 'bluto') {
+      switchView('bluto');
+      const bd = (d.data && d.data.data) || d.data || {};
+      $('#blInput').value = d.target || '';
+      renderBlResult(bd);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1807,6 +1814,7 @@
     spiderdal: 'SpiderDAL',
     dnsrecon: 'DNSRecon',
     fierce: 'Fierce',
+    bluto: 'Bluto',
     xray: 'XRay',
     aquatone: 'Aquatone',
   };
@@ -2198,6 +2206,17 @@
           found.length || nearby.length
             ? `<div class="chip-list">${found.slice(0, 14).map((f) => `<span class="chip" title="${esc(f.ip)}">${esc(f.host)}</span>`).join('')}</div>`
             : `<div class="muted">${esc(d.zone_transfer || 'No extra subdomains found')}</div>`
+        );
+      } else if (tool === 'bluto') {
+        const subs = d.subdomains || [];
+        const ems = d.emails || [];
+        const axfrOpen = d.axfr && d.axfr.vulnerable;
+        addPipeIntelCard(
+          'Bluto Recon',
+          `${chainTag}<span class="meta-tag">${subs.length} subs · ${ems.length} emails${axfrOpen ? ' · AXFR OPEN' : ''}</span>`,
+          subs.length || ems.length
+            ? `<div class="chip-list">${subs.slice(0, 14).map((s) => `<span class="chip">${s.interesting ? '★ ' : ''}${esc(s.host)}</span>`).join('')}</div>`
+            : '<div class="muted">No subdomains resolved</div>'
         );
       } else if (tool === 'xray') {
         const hosts = d.hosts || [];
@@ -2958,6 +2977,145 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspace: 'default', payload }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  // --- Bluto Plugin Tool (v2.4.17 Python 3 engine + official doc wordlists) ---
+  let blLastData = null;
+
+  async function loadBlMeta() {
+    try {
+      const r = await fetch('/api/tools/bluto/meta');
+      const m = await r.json();
+      const flags = [];
+      if (m.hunter_set) flags.push('hunter');
+      if (m.hibp_set) flags.push('hibp');
+      $('#blMeta').textContent = `v${m.version} · ${m.interest_count} interest${flags.length ? ' · ' + flags.join('+') : ''}`;
+      $('#blKeyStatus').textContent = `hunter:${m.hunter_set ? 'set' : '—'} · hibp:${m.hibp_set ? 'set' : '—'}`;
+    } catch { /* ignore */ }
+  }
+
+  function renderBlResult(data) {
+    blLastData = data || {};
+    const subs = blLastData.subdomains || [];
+    const ems = blLastData.emails || [];
+    const hosts = blLastData.hosts || [];
+    const axfr = blLastData.axfr || {};
+    const wc = blLastData.wildcard || {};
+
+    $('#blStats').classList.remove('hidden');
+    $('#blStatSubs').textContent = subs.length;
+    $('#blStatInt').textContent = (blLastData.interesting || []).length;
+    $('#blStatAxfr').textContent = axfr.tested ? (axfr.vulnerable ? 'OPEN' : 'closed') : '—';
+    $('#blStatEmails').textContent = ems.length;
+
+    $('#btnBlToAq').classList.toggle('hidden', !hosts.length);
+    $('#btnBlToRn').classList.toggle('hidden', !hosts.length && !ems.length);
+
+    const rowsMeta = [
+      { k: 'NS', v: (blLastData.ns || []).join(', ') || '—' },
+      { k: 'MX', v: (blLastData.mx || []).join(', ') || '—' },
+      { k: 'Wildcard', v: wc.detected ? `YES (${(wc.ips || []).join(', ')})` : 'no' },
+      { k: 'AXFR', v: axfr.vulnerable ? `OPEN on ${axfr.transfers.map((t) => t.ns).join(', ')}` : `closed (${axfr.tested || 0} tested)` },
+    ];
+    $('#blMetaCard').classList.remove('hidden');
+    $('#blMetaCard').innerHTML = `<div class="kv-grid">${rowsMeta.map((m) => `<div class="kv-row"><span class="kv-key">${esc(m.k)}</span><span class="kv-val mono">${esc(m.v)}</span></div>`).join('')}</div>`;
+
+    $('#blOutput').classList.toggle('hidden', !subs.length);
+    $('#blTbody').innerHTML = subs.map((s) => `
+      <tr>
+        <td class="mono"><a href="https://${esc(s.host)}" target="_blank">${esc(s.host)}</a></td>
+        <td class="mono">${esc((s.ips || []).join(', ') || '—')}</td>
+        <td><span class="chip">${esc(s.source || 'dns')}</span></td>
+        <td>${s.interesting ? '<span class="pill pill-red">INTERESTING</span>' : '<span class="muted">—</span>'}</td>
+        <td><button class="btn btn-xs btn-ghost" onclick="window._xrayPivotAq('${esc(s.host)}')">→ Aq</button></td>
+      </tr>`).join('');
+
+    $('#blEmailsCard').classList.toggle('hidden', !ems.length);
+    $('#blEmailsBody').innerHTML = ems.map((e) => `
+      <tr>
+        <td class="mono">${esc(e.email)}${e.disposable ? ' <span class="pill pill-red">TEMP</span>' : ''}</td>
+        <td>${esc([e.name, e.position].filter(Boolean).join(' · ') || '—')}</td>
+        <td>${(e.breaches || []).length ? e.breaches.map((b) => `<span class="chip">${esc(b)}</span>`).join(' ') : '<span class="muted">—</span>'}</td>
+        <td><button class="btn btn-xs btn-ghost" onclick="window._pivotTool('email_verify', '${esc(e.email)}')">→ Check</button></td>
+      </tr>`).join('');
+  }
+
+  $('#btnBlKeys').addEventListener('click', () => $('#blKeysBar').classList.toggle('hidden'));
+
+  $('#btnBlSaveKeys').addEventListener('click', async () => {
+    const body = {};
+    const hk = $('#blHunterKey').value;
+    const bk = $('#blHibpKey').value;
+    if (hk !== '') body.hunter_key = hk;
+    if (bk !== '') body.hibp_key = bk;
+    const r = await fetch('/api/tools/bluto/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      $('#blHunterKey').value = '';
+      $('#blHibpKey').value = '';
+      await loadBlMeta();
+      toast('BLUTO KEYS SAVED');
+    } else {
+      toast('KEY SAVE ERROR');
+    }
+  });
+
+  $('#btnRunBl').addEventListener('click', async () => {
+    const domain = $('#blInput').value.trim();
+    if (!domain) return toast('DOMAIN REQUIRED');
+    const btn = $('#btnRunBl');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/bluto/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          wordlist: $('#blWordlist').value,
+          limit: parseInt($('#blLimit').value, 10) || 200,
+          check_axfr: $('#blAxfr').checked,
+          use_crtsh: $('#blCrt').checked,
+          check_emails: $('#blEmails').checked,
+        }),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'BLUTO ERROR');
+      renderBlResult(res.data || {});
+      state.lastModule = 'bluto';
+      state.lastResult = res;
+      toast(`BLUTO · ${((res.data || {}).subdomains || []).length} SUBS`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnBlToAq').addEventListener('click', () => {
+    const hosts = ((blLastData && blLastData.hosts) || []).slice(0, 15);
+    if (!hosts.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = hosts.join('\n');
+    toast(`LOADED ${hosts.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnBlToRn').addEventListener('click', async () => {
+    const hosts = (blLastData && blLastData.hosts) || [];
+    const ems = (blLastData && blLastData.emails) || [];
+    if (!hosts.length && !ems.length) return;
+    const nodes = [
+      ...hosts.map((h) => ({ id: `domain:${h}`, label: h, type: 'domain', source: 'bluto', url: `https://${h}` })),
+      ...ems.map((e) => ({ id: `email:${e.email}`, label: e.disposable ? `${e.email} [TEMP]` : e.email, type: 'email', source: 'bluto' })),
+    ];
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload: { query: $('#blInput').value.trim(), profiles: [], graph: { nodes } } }),
     });
     const d = await r.json();
     if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);

@@ -58,5 +58,10 @@
     "url": "https://github.com/davidpepper/fierce-domain-scanner.git",
     "commit": "dc6bc11e411be754edf389a212ebd749fc60b70a",
     "branch": "master"
+  },
+  "Bluto": {
+    "url": "https://github.com/darryllane/Bluto.git",
+    "commit": "25cad7ad532ab0b0f88e8eff89a87e61ed8999cb",
+    "branch": "master"
   }
 }

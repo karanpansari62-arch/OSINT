@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -88,7 +88,7 @@ async def stream_unified_pipeline(
     q = query.strip()
     qtype = detect_target_type(q)
     active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "dnsrecon", "fierce", "xray", "aquatone"
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "dnsrecon", "fierce", "bluto", "xray", "aquatone"
     }
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
@@ -222,6 +222,24 @@ async def stream_unified_pipeline(
             except Exception as exc:
                 yield _sse("tool_data", {"tool": "fierce", "data": {"error": str(exc), "found": [], "hosts": []}})
                 yield _sse("stage", {"tool": "fierce", "state": "error", "count": 0})
+        bluto_hosts: List[str] = []
+        if "bluto" in active:
+            yield _sse("stage", {"tool": "bluto", "state": "running"})
+            try:
+                br = await bluto_tool.run_scan(domain=q, wordlist="top20k", limit=120, check_axfr=True, use_crtsh=True, check_emails=True)
+                for h in (br.get("hosts") or []):
+                    bluto_hosts.append(h)
+                    register_domain(h, "bluto", graph.root_id, "bluto_dns")
+                for e in (br.get("emails") or []):
+                    if e.get("email"):
+                        register_email(e["email"], "bluto", graph.root_id, "hunter_email")
+                summary["assets"] += len(bluto_hosts)
+                summary["emails"] = len(discovered_emails)
+                yield _sse("tool_data", {"tool": "bluto", "data": br})
+                yield _sse("stage", {"tool": "bluto", "state": "done", "count": len(bluto_hosts)})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "bluto", "data": {"error": str(exc), "hosts": [], "emails": []}})
+                yield _sse("stage", {"tool": "bluto", "state": "error", "count": 0})
         xray_hosts: List[str] = []
         if "xray" in active:
             yield _sse("stage", {"tool": "xray", "state": "running"})
@@ -241,7 +259,7 @@ async def stream_unified_pipeline(
         if "aquatone" in active:
             yield _sse("stage", {"tool": "aquatone", "state": "running"})
             aq_targets = [q]
-            for xh in (xray_hosts + dns_hosts + fierce_hosts):
+            for xh in (xray_hosts + dns_hosts + fierce_hosts + bluto_hosts):
                 if xh not in aq_targets and len(aq_targets) < 4:
                     aq_targets.append(xh)
             aq = await aquatone_tool.scan_targets(aq_targets, ports_preset="small", take_screenshots=True)

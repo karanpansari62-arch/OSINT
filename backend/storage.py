@@ -145,6 +145,8 @@ ALLOWED_SETTINGS = {
     "endato_key",
     "shodan_key",
     "viewdns_key",
+    "hunter_key",
+    "hibp_key",
 }
 SECRET_SETTINGS = {
     "github_token",
@@ -154,6 +156,8 @@ SECRET_SETTINGS = {
     "endato_key",
     "shodan_key",
     "viewdns_key",
+    "hunter_key",
+    "hibp_key",
 }
 
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=fierce1" />
+  <link rel="stylesheet" href="/static/styles.css?v=bluto1" />
 </head>
 <body>
   <div class="app-shell">
@@ -92,6 +92,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
             <label class="toggle-chip active"><input type="checkbox" value="dnsrecon" checked /> DNSRecon</label>
             <label class="toggle-chip active"><input type="checkbox" value="fierce" checked /> Fierce</label>
+            <label class="toggle-chip active"><input type="checkbox" value="bluto" checked /> Bluto</label>
             <label class="toggle-chip active"><input type="checkbox" value="xray" checked /> XRay</label>
             <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
             <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
@@ -752,6 +753,80 @@
         <div id="fiRaw" class="sheet hidden"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: BLUTO -->
+      <section class="view" id="view-bluto">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="blInput" class="input input-lg" type="text" placeholder="example.com" autocomplete="off" />
+            <button id="btnRunBl" class="btn btn-primary btn-lg">Run</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="blWordlist" class="select select-sm">
+                <option value="top20k" selected>top20k (19.9k)</option>
+                <option value="spinach">lots-of-spinach (208k)</option>
+              </select>
+              <input id="blLimit" class="input input-sm" type="number" min="1" max="5000" value="200" style="width:78px;padding:5px 8px;" title="Wordlist limit" />
+              <label class="checkbox-inline"><input type="checkbox" id="blAxfr" checked /> AXFR</label>
+              <label class="checkbox-inline"><input type="checkbox" id="blCrt" checked /> crt.sh</label>
+              <label class="checkbox-inline"><input type="checkbox" id="blEmails" checked /> Emails</label>
+              <button class="btn btn-xs btn-ghost" id="btnBlKeys">Keys</button>
+              <span class="meta-tag" id="blMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnBlToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnBlToRn">Sync → Recon-ng</button>
+            </div>
+          </div>
+          <div id="blKeysBar" class="toolbar-row hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--rule);">
+            <div class="checks" style="flex:1;">
+              <input id="blHunterKey" class="input input-sm" type="password" placeholder="Hunter.io API key" autocomplete="off" style="min-width:190px;padding:5px 8px;" />
+              <input id="blHibpKey" class="input input-sm" type="password" placeholder="HIBP v3 API key" autocomplete="off" style="min-width:190px;padding:5px 8px;" />
+              <button id="btnBlSaveKeys" class="btn btn-xs btn-primary">Save</button>
+            </div>
+            <span class="meta-tag" id="blKeyStatus">—</span>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="blStats">
+          <div class="kpi-cell"><div class="kpi-label">Subdomains</div><div class="kpi-value" id="blStatSubs">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Interesting</div><div class="kpi-value" id="blStatInt" style="color:var(--accent);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">AXFR</div><div class="kpi-value" id="blStatAxfr">—</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Emails</div><div class="kpi-value" id="blStatEmails" style="color:var(--sage);">0</div></div>
+        </div>
+
+        <div id="blMetaCard" class="sheet hidden"></div>
+
+        <div id="blOutput" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:460px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Host</th>
+                  <th>IP(s)</th>
+                  <th>Src</th>
+                  <th>Flag</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="blTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="blEmailsCard" class="sheet hidden" style="padding:0;">
+          <div class="sheet-head" style="padding:12px 14px 0;"><h2>Emails (Hunter / HIBP)</h2></div>
+          <div class="table-wrap" style="border:none;max-height:300px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Email</th><th>Name / Role</th><th>Breaches</th><th></th></tr>
+              </thead>
+              <tbody id="blEmailsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- BUILT-IN TOOL: RECON-NG -->
       <section class="view" id="view-recon_ng">
         <div class="dispatch-box">
@@ -847,6 +922,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=fierce1"></script>
+  <script src="/static/app.js?v=bluto1"></script>
 </body>
 </html>

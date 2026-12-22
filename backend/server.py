@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -394,6 +394,59 @@ async def api_fierce_scan(req: FierceScanRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": bool(data.get("ok")), "module": "fierce", "target": data.get("domain") or req.domain, "data": data}
+
+
+class BlutoConfigRequest(BaseModel):
+    hunter_key: Optional[str] = None
+    hibp_key: Optional[str] = None
+
+
+class BlutoScanRequest(BaseModel):
+    domain: str = Field(..., min_length=1, max_length=255)
+    wordlist: str = "top20k"
+    limit: int = Field(default=200, ge=1, le=5000)
+    check_axfr: bool = True
+    use_crtsh: bool = True
+    check_emails: bool = True
+    timeout_s: float = Field(default=3.0, ge=1.0, le=10.0)
+
+
+@app.get("/api/tools/bluto/meta")
+async def api_bluto_meta() -> Dict[str, Any]:
+    return bluto_tool.get_meta()
+
+
+@app.post("/api/tools/bluto/config")
+async def api_bluto_config(req: BlutoConfigRequest) -> Dict[str, Any]:
+    updates: Dict[str, Any] = {}
+    if req.hunter_key is not None:
+        updates["hunter_key"] = req.hunter_key
+    if req.hibp_key is not None:
+        updates["hibp_key"] = req.hibp_key
+    masked = storage.set_settings(updates)
+    return {
+        "ok": True,
+        "settings": masked,
+        "hunter_set": bool(masked["hunter_key"]["set"]),
+        "hibp_set": bool(masked["hibp_key"]["set"]),
+    }
+
+
+@app.post("/api/tools/bluto/scan")
+async def api_bluto_scan(req: BlutoScanRequest) -> Dict[str, Any]:
+    try:
+        data = await bluto_tool.run_scan(
+            domain=req.domain,
+            wordlist=req.wordlist,
+            limit=req.limit,
+            check_axfr=req.check_axfr,
+            use_crtsh=req.use_crtsh,
+            check_emails=req.check_emails,
+            timeout_s=req.timeout_s,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "module": "bluto", "target": data.get("domain") or req.domain, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

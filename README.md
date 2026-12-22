@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, and `repos/fierce-domain-scanner` (interconnected inside one modular cyber workbench).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, and `repos/Bluto` (interconnected inside one modular cyber workbench).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -21,6 +21,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 13. **XRay (`web` plugin — `evilsocket/xray` v1.0.0b, legacy upstream)** — Uses official `repos/xray/wordlists/*.lst` (`top1mil-5000`, `top1mil-20000`, `top1mil`, `default`, `all` — 489,829 lines), passive `crt.sh`, optional masked **Shodan** & **ViewDNS** API keys, HTTP/TLS/SAN/CHAOS/banner grabbers (only on Shodan-reported ports, no port scanning), live SSE streaming, and direct **`→ Aquatone`** & **`Sync → Recon-ng`** pivots!
 14. **DNSRecon (`web` plugin — `darkoperator/dnsrecon` 1.6.3)** — Wraps `/usr/bin/dnsrecon` with official `repos/dnsrecon/dnsrecon/data/*.txt` dictionaries (**141,518 lines**), all 12 scan types (`std`, `crt`, `axfr`, `srv`, `caa`, `brt`, `rvl`, `bing`, `yand`, `snoop`, `tld`, `zonewalk`), `std` flags (AXFR/SPF/`crt.sh`/Whois/DNSSEC/Shodan via `SHODAN_API_KEY` env var), type filter chips, and pivots to **XRay**, **Aquatone**, **Recon-ng**, and the **Unified Pipeline**!
 15. **Fierce (`web` plugin — `davidpepper/fierce-domain-scanner`)** — Combines the official `repos/fierce-domain-scanner/hosts.txt` (**1,917 hosts**) with `/usr/bin/fierce` for NS/SOA, zone transfer check, wildcard detection, subdomain DNS lookup, reverse DNS sweep (`--traverse` / `--wide`), and pivots to **DNSRecon**, **XRay**, **Aquatone**, **Recon-ng**, and the **Unified Pipeline**!
+16. **Bluto (`web` plugin — `darryllane/Bluto` v2.4.17, legacy Python 2 upstream)** — Rebuilt cleanly in Python 3 (`dnspython`) using `repos/Bluto/Bluto/doc/` wordlists (`top20k`: 19,982, `lots-of-spinach`: 208,005, `sub_interest`: 33 labels): MX/NS, AXFR check, wildcard filtering, passive `crt.sh`, optional masked **Hunter.io** & **HIBP v3** keys, shared disposable tagging, and pivots to **Email Check**, **Aquatone**, **Recon-ng**, and the **Unified Pipeline**!
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 
