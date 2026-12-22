@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, hygiene_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, hygiene_tool, maryam_tool, metadata_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -655,6 +655,17 @@ async def api_update_settings(req: SettingsUpdateRequest) -> Dict[str, Any]:
         "secrets_set": set_count,
         "secrets_total": sum(1 for item in SETTINGS_CATALOG if item["secret"]),
     }
+
+
+@app.post("/api/tools/metadata/extract")
+async def api_metadata_extract(request: Request, geocode: bool = Query(True)) -> Dict[str, Any]:
+    raw = await request.body()
+    fname = request.headers.get("x-filename", "upload.bin")
+    try:
+        data = await metadata_tool.extract_metadata(raw, filename=fname, geocode=geocode)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "module": "metadata", "target": data["filename"], "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

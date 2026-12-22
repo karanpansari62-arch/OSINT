@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=settings1" />
+  <link rel="stylesheet" href="/static/styles.css?v=meta1" />
 </head>
 <body>
   <div class="app-shell">
@@ -54,6 +54,8 @@
                 <option value="450">Deep</option>
                 <option value="700">Full</option>
               </select>
+              <input type="file" id="metaFileInput" accept="image/*,.pdf" class="hidden" />
+              <button type="button" class="btn btn-xs btn-ghost" id="btnMetaUpload" title="Local EXIF & PDF metadata extractor">Photo / PDF</button>
             </div>
             <div class="checks">
               <button id="btnRunPipe" class="btn btn-primary btn-lg">Auto Scan →</button>
@@ -1121,6 +1123,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=settings1"></script>
+  <script src="/static/app.js?v=meta1"></script>
 </body>
 </html>

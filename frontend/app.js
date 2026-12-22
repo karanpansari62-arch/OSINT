@@ -3881,5 +3881,84 @@
     });
   }
 
+  // --- Local EXIF / PDF Metadata Extractor (Drop or Pick Photo/PDF) ---
+  async function handleMetaFile(file) {
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) return toast('MAX 15 MB');
+    toast(`EXTRACTING ${file.name}…`);
+    try {
+      const buf = await file.arrayBuffer();
+      const r = await fetch('/api/tools/metadata/extract?geocode=true', {
+        method: 'POST',
+        headers: { 'X-Filename': file.name, 'Content-Type': 'application/octet-stream' },
+        body: buf,
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'METADATA ERROR');
+      const d = res.data || {};
+      $('#pipeResultsWrap').classList.remove('hidden');
+
+      let gpsHtml = '';
+      if (d.gps) {
+        const g = d.gps;
+        const addr = (d.reverse_geo && d.reverse_geo.display_name) || '';
+        const coordStr = `${g.lat}, ${g.lng}`;
+        gpsHtml = `
+          <div class="mt-md" style="border-top:1px solid var(--rule);padding-top:12px;">
+            <div class="checks" style="justify-content:space-between;margin-bottom:8px;">
+              <strong>GPS: <span class="mono">${esc(coordStr)}</span>${g.altitude != null ? ` · ${esc(String(g.altitude))}m` : ''}</strong>
+              <div class="checks">
+                <a class="btn btn-xs btn-ghost" href="${esc(g.gmaps_url)}" target="_blank" rel="noopener">Google Maps ↗</a>
+                <a class="btn btn-xs btn-ghost" href="${esc(g.osm_url)}" target="_blank" rel="noopener">OSM ↗</a>
+                <button class="btn btn-xs btn-primary-outline" onclick="window._pivotAll('${esc(coordStr)}')">Scan Coords →</button>
+              </div>
+            </div>
+            ${addr ? `<div class="meta-tag mb-md">${esc(addr)}</div>` : ''}
+            <iframe src="${esc(g.osm_embed_url)}" style="width:100%;height:260px;border:1px solid var(--rule-strong);" loading="lazy"></iframe>
+          </div>`;
+      }
+
+      const camGrid = Object.keys(d.camera || {}).length ? `<div class="mt-sm">${kvGrid(d.camera)}</div>` : '';
+      const pdfGrid = Object.keys(d.pdf || {}).length ? `<div class="mt-sm">${kvGrid(d.pdf)}</div>` : '';
+      const tsGrid = Object.keys(d.timestamps || {}).length ? `<div class="mt-sm">${kvGrid(d.timestamps)}</div>` : '';
+      const rawEntries = Object.entries(d.tags || {});
+      const rawHtml = rawEntries.length
+        ? `<details class="mt-md"><summary class="meta-tag" style="cursor:pointer;">All tags (${rawEntries.length})</summary><div class="table-wrap mt-sm" style="max-height:260px;overflow-y:auto;"><table><tbody>${rawEntries.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join('')}</tbody></table></div></details>`
+        : '';
+
+      addPipeIntelCard(
+        `Metadata · ${d.filename || file.name}`,
+        `<span class="chip">${esc(d.kind || 'file')}</span>${d.gps ? '<span class="pill pill-green">GPS FOUND</span>' : '<span class="meta-tag">no GPS</span>'}`,
+        `${kvGrid({ Size: `${Math.round((d.size_bytes || 0) / 1024)} KB`, MIME: d.mime || '—', 'SHA-256': (d.sha256 || '').slice(0, 20) + '…', MD5: d.md5 || '—' })}${camGrid}${pdfGrid}${tsGrid}${gpsHtml}${rawHtml}`
+      );
+      state.lastModule = 'metadata';
+      state.lastResult = res;
+      toast(d.gps ? 'METADATA + GPS EXTRACTED' : `METADATA OK (${d.tags_count || 0} tags)`);
+    } catch {
+      toast('UPLOAD FAILED');
+    }
+  }
+
+  if ($('#btnMetaUpload') && $('#metaFileInput')) {
+    $('#btnMetaUpload').addEventListener('click', () => $('#metaFileInput').click());
+    $('#metaFileInput').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) handleMetaFile(f);
+      e.target.value = '';
+    });
+  }
+
+  const heroBox = $('.unified-hero');
+  if (heroBox) {
+    heroBox.addEventListener('dragover', (e) => { e.preventDefault(); heroBox.style.outline = '2px dashed var(--accent)'; });
+    heroBox.addEventListener('dragleave', () => { heroBox.style.outline = ''; });
+    heroBox.addEventListener('drop', (e) => {
+      e.preventDefault();
+      heroBox.style.outline = '';
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleMetaFile(f);
+    });
+  }
+
   loadStatus();
 })();
