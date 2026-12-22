@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=modular1" />
+  <link rel="stylesheet" href="/static/styles.css?v=sherlock1" />
 </head>
 <body>
   <div class="app-shell">
@@ -219,6 +219,64 @@
         <div id="dalOutput" class="two-col"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: SHERLOCK -->
+      <section class="view" id="view-sherlock">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="shInput" class="input input-lg" type="text" placeholder="username" />
+            <select id="shLimit" class="select select-lg">
+              <option value="100">100 sites</option>
+              <option value="250">250 sites</option>
+              <option value="" selected>All sites</option>
+            </select>
+            <div style="display:flex;gap:8px;">
+              <button id="btnRunSh" class="btn btn-primary btn-lg">Run</button>
+              <button id="btnStopSh" class="btn btn-danger btn-lg hidden">Stop</button>
+            </div>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <label class="checkbox-inline"><input type="checkbox" id="shNsfw" /> NSFW</label>
+              <span class="meta-tag" id="shTotalSites">—</span>
+            </div>
+            <div class="filter-row">
+              <select id="shStatusFilter" class="select select-sm">
+                <option value="found" selected>Found</option>
+                <option value="all">All</option>
+                <option value="error">Error</option>
+                <option value="not_found">Miss</option>
+              </select>
+              <input id="shTextFilter" class="input input-sm" type="text" placeholder="Filter…" style="width:150px;padding:5px 8px;" />
+            </div>
+          </div>
+          <div class="progress-bar hidden" id="shProgressWrap"><div class="progress-fill" id="shProgressFill"></div></div>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-cell"><div class="kpi-label">Scanned</div><div class="kpi-value" id="shStatScanned">0/0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Found</div><div class="kpi-value" id="shStatFound" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Miss</div><div class="kpi-value" id="shStatMiss">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Time</div><div class="kpi-value" id="shStatTime">0s</div></div>
+        </div>
+
+        <div class="sheet" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Site</th>
+                  <th>HTTP</th>
+                  <th>ms</th>
+                  <th>URL</th>
+                </tr>
+              </thead>
+              <tbody id="shBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -270,6 +328,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=modular1"></script>
+  <script src="/static/app.js?v=sherlock1"></script>
 </body>
 </html>

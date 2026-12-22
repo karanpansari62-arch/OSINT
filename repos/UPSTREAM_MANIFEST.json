@@ -3,5 +3,10 @@
     "url": "https://github.com/mxrch/GHunt.git",
     "commit": "5ee893929c51c7a8a665b199bbae04ce85a662b4",
     "branch": "master"
+  },
+  "sherlock": {
+    "url": "https://github.com/sherlock-project/sherlock.git",
+    "commit": "e11fd4e2196f46c30ef7e66edd7329b380850b2b",
+    "branch": "master"
   }
 }

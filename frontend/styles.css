@@ -219,6 +219,19 @@ pre {
 .tool-bar-row .underline-tabs { border-bottom: none; }
 .tool-search { width: 220px; margin-bottom: 6px; padding: 6px 10px; font-size: 12.5px; }
 
+.progress-bar {
+  height: 3px;
+  background: var(--paper-deep);
+  margin-top: 14px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width .12s linear;
+}
+
 /* Command Palette Modal */
 .cmd-overlay {
   position: fixed;

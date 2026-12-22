@@ -10,12 +10,13 @@ from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
+from tools import sherlock_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -71,6 +72,36 @@ async def api_status() -> Dict[str, Any]:
 @app.get("/api/tools")
 async def api_tools() -> Dict[str, Any]:
     return get_registered_tools(get_status())
+
+
+@app.get("/api/tools/sherlock/stats")
+async def api_sherlock_stats() -> Dict[str, Any]:
+    return sherlock_tool.catalog.stats()
+
+
+@app.get("/api/tools/sherlock/stream")
+async def api_sherlock_stream(
+    username: str = Query(..., min_length=1, max_length=100),
+    include_nsfw: bool = Query(False),
+    concurrency: int = Query(40, ge=5, le=80),
+    timeout: float = Query(8.0, ge=2.0, le=20.0),
+    limit: Optional[int] = Query(None, ge=1, le=1000),
+) -> StreamingResponse:
+    async def gen():
+        async for ev, payload in sherlock_tool.stream_scan(
+            username=username.strip(),
+            include_nsfw=include_nsfw,
+            concurrency=concurrency,
+            timeout=timeout,
+            limit=limit,
+        ):
+            yield f"event: {ev}\ndata: {json.dumps(payload)}\n\n"
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/ghunt/email")

@@ -21,6 +21,7 @@
     drive: 'Drive',
     geolocate: 'BSSID',
     spiderdal: 'SpiderDAL',
+    sherlock: 'Sherlock',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -66,6 +67,7 @@
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
     $('#pageTitle').textContent = titleOverride || VIEW_META[view] || 'GHUNT';
     if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
+    if (view === 'sherlock') loadSherlockStats();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -400,6 +402,7 @@
     else if (mod === 'drive') { $('#driveInput').value = val; switchView('drive'); $('#btnRunDrive').click(); }
     else if (mod === 'geolocate') { $('#bssidInput').value = val; switchView('geolocate'); $('#btnRunBssid').click(); }
     else if (mod === 'spiderdal') { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
+    else if (mod === 'sherlock') { $('#shInput').value = val; switchView('sherlock'); $('#btnRunSh').click(); }
     else {
       const tool = state.tools.find((t) => t.id === mod);
       if (!tool) return;
@@ -1084,6 +1087,13 @@
     else if (d.module === 'drive') { switchView('drive'); $('#driveOutput').innerHTML = renderDriveDossier(d.data); }
     else if (d.module === 'geolocate') { switchView('geolocate'); $('#geoOutput').innerHTML = renderGeoDossier(d.data); }
     else if (d.module === 'spiderdal') { switchView('spiderdal'); dalGraph.setData(d.graph || { nodes: [], edges: [] }); }
+    else if (d.module === 'sherlock') {
+      switchView('sherlock');
+      shResults = (d.data && d.data.results) || [];
+      $('#shInput').value = d.target || '';
+      $('#shStatFound').textContent = shResults.filter((x) => x.status === 'found').length;
+      renderShTable();
+    }
     toast(`OPENED: ${d.title}`);
   };
 
@@ -1119,6 +1129,114 @@
     a.download = `ghunt-${state.lastModule || 'report'}-${Date.now()}.json`;
     a.click();
   });
+
+  // --- Sherlock Plugin Tool (SSE Live Stream) ---
+  let shES = null;
+  let shResults = [];
+
+  async function loadSherlockStats() {
+    try {
+      const r = await fetch('/api/tools/sherlock/stats');
+      const s = await r.json();
+      $('#shTotalSites').textContent = `${s.total_sites} sites`;
+    } catch { /* ignore */ }
+  }
+
+  function stopSherlock() {
+    if (shES) { shES.close(); shES = null; }
+    $('#btnRunSh').classList.remove('hidden');
+    $('#btnStopSh').classList.add('hidden');
+  }
+
+  function renderShTable() {
+    const sf = $('#shStatusFilter').value;
+    const tf = $('#shTextFilter').value.trim().toLowerCase();
+    const rows = shResults.filter((r) => {
+      if (sf !== 'all' && r.status !== sf) return false;
+      if (tf && !`${r.site} ${r.domain}`.toLowerCase().includes(tf)) return false;
+      return true;
+    });
+    $('#shBody').innerHTML = rows.length
+      ? rows.map((r) => {
+          const st = r.status === 'found'
+            ? '<span class="pill pill-green">FOUND</span>'
+            : r.status === 'error'
+            ? `<span class="pill pill-amber">${esc(r.detail || 'ERR')}</span>`
+            : r.status === 'illegal'
+            ? '<span class="pill">SKIP</span>'
+            : '<span class="pill">MISS</span>';
+          return `<tr>
+            <td>${st}</td>
+            <td><strong>${esc(r.site)}</strong></td>
+            <td><code>${r.http_status ?? '—'}</code></td>
+            <td class="muted">${r.latency_ms}</td>
+            <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="5" class="empty-state">No results</td></tr>';
+  }
+
+  $('#shStatusFilter').addEventListener('change', renderShTable);
+  $('#shTextFilter').addEventListener('input', renderShTable);
+  $('#btnStopSh').addEventListener('click', stopSherlock);
+
+  $('#btnRunSh').addEventListener('click', () => {
+    const username = $('#shInput').value.trim();
+    if (!username) return toast('ENTER USERNAME');
+    stopSherlock();
+    shResults = [];
+    let found = 0, miss = 0;
+
+    $('#shProgressWrap').classList.remove('hidden');
+    $('#shProgressFill').style.width = '0%';
+    $('#shStatFound').textContent = '0';
+    $('#shStatMiss').textContent = '0';
+    $('#shStatTime').textContent = '0s';
+    $('#btnRunSh').classList.add('hidden');
+    $('#btnStopSh').classList.remove('hidden');
+    renderShTable();
+
+    const params = new URLSearchParams({
+      username,
+      include_nsfw: $('#shNsfw').checked,
+      concurrency: '40',
+    });
+    const lim = $('#shLimit').value;
+    if (lim) params.set('limit', lim);
+
+    const es = new EventSource(`/api/tools/sherlock/stream?${params}`);
+    shES = es;
+
+    es.addEventListener('start', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#shStatScanned').textContent = `0/${d.total}`;
+    });
+    es.addEventListener('result', (ev) => {
+      const r = JSON.parse(ev.data);
+      shResults.push(r);
+      if (r.status === 'found') found++;
+      else miss++;
+      const { scanned, total } = r.progress || { scanned: 0, total: 1 };
+      $('#shStatScanned').textContent = `${scanned}/${total}`;
+      $('#shStatFound').textContent = found;
+      $('#shStatMiss').textContent = miss;
+      $('#shProgressFill').style.width = `${Math.round((scanned / Math.max(1, total)) * 100)}%`;
+      if (r.status === 'found' || scanned % 15 === 0 || scanned === total) renderShTable();
+    });
+    es.addEventListener('done', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#shStatTime').textContent = `${d.duration_s}s`;
+      renderShTable();
+      state.lastModule = 'sherlock';
+      state.lastTarget = username;
+      state.lastResult = { ok: true, module: 'sherlock', target: username, summary: d, results: shResults.filter((x) => x.status === 'found') };
+      state.lastGraph = { nodes: [], edges: [] };
+      stopSherlock();
+      toast(`FOUND ${d.found} · ${d.duration_s}s`);
+    });
+    es.onerror = () => stopSherlock();
+  });
+  $('#shInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunSh').click(); });
 
   loadStatus();
 })();

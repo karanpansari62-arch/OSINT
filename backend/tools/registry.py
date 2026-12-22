@@ -94,6 +94,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             ready=True,
             fields=[{"name": "url", "label": "Domain", "placeholder": "cash.app"}],
         ),
+        ToolSpec(
+            id="sherlock",
+            name="Sherlock",
+            category="recon",
+            order=10,
+            endpoint="/api/tools/sherlock/stream",
+            method="GET",
+            input_type="text",
+            placeholder="username",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "username", "label": "Username", "placeholder": "octocat"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))
