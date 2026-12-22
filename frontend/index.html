@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=sylva1" />
+  <link rel="stylesheet" href="/static/styles.css?v=wmn1" />
 </head>
 <body>
   <div class="app-shell">
@@ -322,6 +322,82 @@
         <div id="sylvaOutput" class="stack-gap"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: WHATSMYNAME -->
+      <section class="view" id="view-wmn">
+        <div class="dispatch-box">
+          <div class="underline-tabs" id="wmnTabs">
+            <button class="utab active" data-wmn="scan">Scan</button>
+            <button class="utab" data-wmn="sites">Sites</button>
+          </div>
+
+          <div id="wmnScanPane" class="mt-md">
+            <div class="dispatch-row">
+              <input id="wmnInput" class="input input-lg" type="text" placeholder="username" />
+              <select id="wmnCat" class="select select-lg"><option value="">All Categories</option></select>
+              <div style="display:flex;gap:8px;">
+                <button id="btnRunWmn" class="btn btn-primary btn-lg">Run</button>
+                <button id="btnStopWmn" class="btn btn-danger btn-lg hidden">Stop</button>
+              </div>
+            </div>
+            <div class="toolbar-row">
+              <div class="checks">
+                <label class="checkbox-inline"><input type="checkbox" id="wmnNsfw" /> NSFW</label>
+                <select id="wmnLimit" class="select select-sm">
+                  <option value="150">150 sites</option>
+                  <option value="350">350 sites</option>
+                  <option value="" selected>All sites</option>
+                </select>
+                <span class="meta-tag" id="wmnTotalSites">—</span>
+              </div>
+              <div class="filter-row">
+                <select id="wmnStatusFilter" class="select select-sm">
+                  <option value="found" selected>Found</option>
+                  <option value="all">All</option>
+                  <option value="error">Error</option>
+                  <option value="not_found">Miss</option>
+                </select>
+                <input id="wmnTextFilter" class="input input-sm" type="text" placeholder="Filter…" style="width:150px;padding:5px 8px;" />
+              </div>
+            </div>
+            <div class="progress-bar hidden" id="wmnProgressWrap"><div class="progress-fill" id="wmnProgressFill"></div></div>
+          </div>
+
+          <div id="wmnSitesPane" class="mt-md hidden">
+            <div class="dispatch-row">
+              <input id="wmnDirSearch" class="input input-lg" type="text" placeholder="Search site or domain…" />
+              <select id="wmnDirCat" class="select select-lg"><option value="">All Categories</option></select>
+              <span class="meta-tag" id="wmnDirCount" style="align-self:center;justify-self:end;">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="wmnScanResults" class="stack-gap">
+          <div class="kpi-strip">
+            <div class="kpi-cell"><div class="kpi-label">Scanned</div><div class="kpi-value" id="wmnStatScanned">0/0</div></div>
+            <div class="kpi-cell"><div class="kpi-label">Found</div><div class="kpi-value" id="wmnStatFound" style="color:var(--sage);">0</div></div>
+            <div class="kpi-cell"><div class="kpi-label">Miss</div><div class="kpi-value" id="wmnStatMiss">0</div></div>
+            <div class="kpi-cell"><div class="kpi-label">Time</div><div class="kpi-value" id="wmnStatTime">0s</div></div>
+          </div>
+          <div class="sheet" style="padding:0;">
+            <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+              <table>
+                <thead><tr><th>Status</th><th>Site</th><th>Cat</th><th>HTTP</th><th>ms</th><th>URL</th></tr></thead>
+                <tbody id="wmnBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="wmnSitesResults" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:560px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Site</th><th>Domain</th><th>Cat</th><th>Known</th><th>State</th></tr></thead>
+              <tbody id="wmnDirBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -373,6 +449,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=sylva1"></script>
+  <script src="/static/app.js?v=wmn1"></script>
 </body>
 </html>

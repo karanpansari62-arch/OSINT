@@ -13,5 +13,10 @@
     "url": "https://github.com/ppfeister/sylva.git",
     "commit": "6ecbf62b7703f37073ce63f02d7e380739c0692e",
     "branch": "master"
+  },
+  "WhatsMyName": {
+    "url": "https://github.com/WebBreacher/WhatsMyName.git",
+    "commit": "abcb19d6809f0e963e353819c571133b45b6a106",
+    "branch": "main"
   }
 }

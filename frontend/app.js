@@ -23,6 +23,7 @@
     spiderdal: 'SpiderDAL',
     sherlock: 'Sherlock',
     sylva: 'Sylva',
+    wmn: 'WhatsMyName',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -70,6 +71,7 @@
     if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
     if (view === 'sherlock') loadSherlockStats();
     if (view === 'sylva') loadSylvaMeta();
+    if (view === 'wmn') loadWmnStats();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -406,6 +408,7 @@
     else if (mod === 'spiderdal') { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
     else if (mod === 'sherlock') { $('#shInput').value = val; switchView('sherlock'); $('#btnRunSh').click(); }
     else if (mod === 'sylva') { $('#sylvaInput').value = val; switchView('sylva'); $('#btnRunSylva').click(); }
+    else if (mod === 'wmn') { $('#wmnInput').value = val; switchView('wmn'); $('#btnRunWmn').click(); }
     else {
       const tool = state.tools.find((t) => t.id === mod);
       if (!tool) return;
@@ -1100,6 +1103,12 @@
       switchView('sylva');
       $('#sylvaInput').value = d.target || '';
       renderSylvaResult((d.data && d.data.mode) || 'branch', (d.data && d.data.data) || {});
+    } else if (d.module === 'wmn') {
+      switchView('wmn');
+      wmnResults = (d.data && d.data.results) || [];
+      $('#wmnInput').value = d.target || '';
+      $('#wmnStatFound').textContent = wmnResults.filter((x) => x.status === 'found').length;
+      renderWmnTable();
     }
     toast(`OPENED: ${d.title}`);
   };
@@ -1425,6 +1434,162 @@
     }
   });
   $('#sylvaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunSylva').click(); });
+
+  // --- WhatsMyName Plugin Tool (SSE + Sites Directory) ---
+  let wmnES = null;
+  let wmnResults = [];
+  let wmnLoaded = false;
+
+  async function loadWmnStats() {
+    try {
+      const r = await fetch('/api/tools/wmn/stats');
+      const s = await r.json();
+      $('#wmnTotalSites').textContent = `${s.total_sites} sites · ${s.categories.length} cats`;
+      if (!wmnLoaded) {
+        const opts = ['<option value="">All Categories</option>']
+          .concat((s.categories || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`))
+          .join('');
+        $('#wmnCat').innerHTML = opts;
+        $('#wmnDirCat').innerHTML = opts;
+        wmnLoaded = true;
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function loadWmnSites() {
+    const params = new URLSearchParams({
+      category: $('#wmnDirCat').value,
+      search: $('#wmnDirSearch').value.trim(),
+      limit: '250',
+    });
+    const r = await fetch(`/api/tools/wmn/sites?${params}`);
+    const d = await r.json();
+    $('#wmnDirCount').textContent = `${d.items.length} / ${d.total}`;
+    $('#wmnDirBody').innerHTML = d.items
+      .map(
+        (s) => `<tr>
+          <td><strong>${esc(s.name)}</strong></td>
+          <td class="muted">${esc(s.domain)}</td>
+          <td>${esc(s.category)}</td>
+          <td><code>${esc((s.known || []).slice(0, 2).join(', ') || '—')}</code></td>
+          <td>${s.is_nsfw ? '<span class="pill pill-red">NSFW</span>' : s.valid ? '<span class="pill pill-green">OK</span>' : '<span class="pill">OFF</span>'}</td>
+        </tr>`
+      )
+      .join('');
+  }
+
+  $$('#wmnTabs .utab').forEach((t) => {
+    t.addEventListener('click', () => {
+      $$('#wmnTabs .utab').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      const isSites = t.dataset.wmn === 'sites';
+      $('#wmnScanPane').classList.toggle('hidden', isSites);
+      $('#wmnScanResults').classList.toggle('hidden', isSites);
+      $('#wmnSitesPane').classList.toggle('hidden', !isSites);
+      $('#wmnSitesResults').classList.toggle('hidden', !isSites);
+      if (isSites) loadWmnSites();
+    });
+  });
+
+  let wmnDirTimer = null;
+  $('#wmnDirSearch').addEventListener('input', () => { clearTimeout(wmnDirTimer); wmnDirTimer = setTimeout(loadWmnSites, 180); });
+  $('#wmnDirCat').addEventListener('change', loadWmnSites);
+
+  function stopWmn() {
+    if (wmnES) { wmnES.close(); wmnES = null; }
+    $('#btnRunWmn').classList.remove('hidden');
+    $('#btnStopWmn').classList.add('hidden');
+  }
+
+  function renderWmnTable() {
+    const sf = $('#wmnStatusFilter').value;
+    const tf = $('#wmnTextFilter').value.trim().toLowerCase();
+    const rows = wmnResults.filter((r) => {
+      if (sf !== 'all' && r.status !== sf) return false;
+      if (tf && !`${r.site} ${r.domain} ${r.category}`.toLowerCase().includes(tf)) return false;
+      return true;
+    });
+    $('#wmnBody').innerHTML = rows.length
+      ? rows.map((r) => {
+          const st = r.status === 'found'
+            ? '<span class="pill pill-green">FOUND</span>'
+            : r.status === 'error'
+            ? `<span class="pill pill-amber">${esc(r.detail || 'ERR')}</span>`
+            : '<span class="pill">MISS</span>';
+          return `<tr>
+            <td>${st}</td>
+            <td><strong>${esc(r.site)}</strong></td>
+            <td class="muted">${esc(r.category)}</td>
+            <td><code>${r.http_status ?? '—'}</code></td>
+            <td class="muted">${r.latency_ms}</td>
+            <td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></td>
+          </tr>`;
+        }).join('')
+      : '<tr><td colspan="6" class="empty-state">No results</td></tr>';
+  }
+
+  $('#wmnStatusFilter').addEventListener('change', renderWmnTable);
+  $('#wmnTextFilter').addEventListener('input', renderWmnTable);
+  $('#btnStopWmn').addEventListener('click', stopWmn);
+
+  $('#btnRunWmn').addEventListener('click', () => {
+    const username = $('#wmnInput').value.trim();
+    if (!username) return toast('ENTER USERNAME');
+    stopWmn();
+    wmnResults = [];
+    let found = 0, miss = 0;
+
+    $('#wmnProgressWrap').classList.remove('hidden');
+    $('#wmnProgressFill').style.width = '0%';
+    $('#wmnStatFound').textContent = '0';
+    $('#wmnStatMiss').textContent = '0';
+    $('#wmnStatTime').textContent = '0s';
+    $('#btnRunWmn').classList.add('hidden');
+    $('#btnStopWmn').classList.remove('hidden');
+    renderWmnTable();
+
+    const params = new URLSearchParams({
+      username,
+      category: $('#wmnCat').value,
+      include_nsfw: $('#wmnNsfw').checked,
+      concurrency: '40',
+    });
+    const lim = $('#wmnLimit').value;
+    if (lim) params.set('limit', lim);
+
+    const es = new EventSource(`/api/tools/wmn/stream?${params}`);
+    wmnES = es;
+
+    es.addEventListener('start', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#wmnStatScanned').textContent = `0/${d.total}`;
+    });
+    es.addEventListener('result', (ev) => {
+      const r = JSON.parse(ev.data);
+      wmnResults.push(r);
+      if (r.status === 'found') found++;
+      else miss++;
+      const { scanned, total } = r.progress || { scanned: 0, total: 1 };
+      $('#wmnStatScanned').textContent = `${scanned}/${total}`;
+      $('#wmnStatFound').textContent = found;
+      $('#wmnStatMiss').textContent = miss;
+      $('#wmnProgressFill').style.width = `${Math.round((scanned / Math.max(1, total)) * 100)}%`;
+      if (r.status === 'found' || scanned % 15 === 0 || scanned === total) renderWmnTable();
+    });
+    es.addEventListener('done', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#wmnStatTime').textContent = `${d.duration_s}s`;
+      renderWmnTable();
+      state.lastModule = 'wmn';
+      state.lastTarget = username;
+      state.lastResult = { ok: true, module: 'wmn', target: username, summary: d, results: wmnResults.filter((x) => x.status === 'found') };
+      state.lastGraph = { nodes: [], edges: [] };
+      stopWmn();
+      toast(`FOUND ${d.found} · ${d.duration_s}s`);
+    });
+    es.onerror = () => stopWmn();
+  });
+  $('#wmnInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunWmn').click(); });
 
   loadStatus();
 })();

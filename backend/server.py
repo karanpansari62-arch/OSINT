@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import sherlock_tool, sylva_tool
+from tools import sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -120,6 +120,62 @@ async def api_sylva_run(req: SylvaRequest) -> Dict[str, Any]:
         data = await sylva_tool.run_branch(req.query, depth=req.depth, settings=cfg, urls=req.urls)
 
     return {"ok": True, "module": "sylva", "mode": req.mode, "target": req.query, "data": data}
+
+
+@app.get("/api/tools/wmn/stats")
+async def api_wmn_stats() -> Dict[str, Any]:
+    return wmn_tool.catalog.stats()
+
+
+@app.get("/api/tools/wmn/sites")
+async def api_wmn_sites(
+    category: str = Query(""),
+    search: str = Query(""),
+    include_nsfw: bool = Query(True),
+    limit: int = Query(150, ge=1, le=1000),
+) -> Dict[str, Any]:
+    items = wmn_tool.catalog.select(category=category, include_nsfw=include_nsfw, only_valid=False, search=search, limit=limit)
+    return {
+        "total": len(wmn_tool.catalog.select(category=category, include_nsfw=include_nsfw, only_valid=False, search=search)),
+        "items": [
+            {
+                "name": s["name"],
+                "domain": s["domain"],
+                "category": s["category"],
+                "known": s["known"],
+                "is_nsfw": s["is_nsfw"],
+                "valid": s["valid"],
+            }
+            for s in items
+        ],
+    }
+
+
+@app.get("/api/tools/wmn/stream")
+async def api_wmn_stream(
+    username: str = Query(..., min_length=1, max_length=100),
+    category: str = Query(""),
+    include_nsfw: bool = Query(False),
+    concurrency: int = Query(40, ge=5, le=80),
+    timeout: float = Query(8.0, ge=2.0, le=20.0),
+    limit: Optional[int] = Query(None, ge=1, le=1000),
+) -> StreamingResponse:
+    async def gen():
+        async for ev, payload in wmn_tool.stream_scan(
+            username=username.strip(),
+            category=category,
+            include_nsfw=include_nsfw,
+            concurrency=concurrency,
+            timeout=timeout,
+            limit=limit,
+        ):
+            yield f"event: {ev}\ndata: {json.dumps(payload)}\n\n"
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/tools/sherlock/stats")

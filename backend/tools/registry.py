@@ -122,6 +122,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "query", "label": "Target", "placeholder": "username / email / phone"}],
         ),
+        ToolSpec(
+            id="wmn",
+            name="WhatsMyName",
+            category="recon",
+            order=30,
+            endpoint="/api/tools/wmn/stream",
+            method="GET",
+            input_type="text",
+            placeholder="username",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "username", "label": "Username", "placeholder": "username"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))
