@@ -4,31 +4,71 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=export1" />
+  <link rel="stylesheet" href="/static/styles.css?v=split1" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Full-Width Minimal Workspace (No left tool-picker sidebar) -->
+    <!-- Grouped Separate-Tools Sidebar (All 21 Tools + Auto Case Desk) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-row" style="cursor:pointer;" id="brandHome">
+          <div class="brand-mark">OS</div>
+          <div>
+            <div class="brand-name">OSINT</div>
+            <div class="brand-sub" id="brandEdition">21 tools</div>
+          </div>
+        </div>
+      </div>
+
+      <button class="cmd-trigger" id="btnOpenCmd" type="button">
+        <span>Search tools…</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <nav class="nav nav-scroll" aria-label="Tools">
+        <button class="nav-item active" data-view="overview">
+          <span class="nav-num">01</span>
+          <span class="nav-text">Auto Case Desk</span>
+        </button>
+
+        <!-- Populated automatically from /api/tools (every tool gets its own page) -->
+        <div id="dynamicNavGroups"></div>
+
+        <div class="nav-group-label">Reference & System</div>
+        <button class="nav-item" data-view="guides">
+          <span class="nav-num">R1</span>
+          <span class="nav-text">Guides</span>
+          <span class="nav-tag">145</span>
+        </button>
+        <button class="nav-item" data-view="dossiers">
+          <span class="nav-num">S1</span>
+          <span class="nav-text">Saved</span>
+          <span class="nav-tag" id="navDossiersCount">0</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-num">S2</span>
+          <span class="nav-text">Settings</span>
+        </button>
+        <button class="nav-item" data-view="session">
+          <span class="nav-num">S3</span>
+          <span class="nav-text">Session</span>
+          <span class="nav-tag" id="navSessionBadge">—</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="footer-status-row">
+          <span class="footer-source" id="navVersion">v—</span>
+          <span class="status-stamp" id="sideAuthPill">...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
     <main class="main">
       <header class="topbar">
-        <div class="topbar-brand">
-          <div class="brand-row" style="cursor:pointer;" id="brandHome">
-            <div class="brand-mark">OS</div>
-            <div>
-              <div class="brand-name">OSINT</div>
-              <div class="brand-sub" id="brandEdition">Auto Case Desk</div>
-            </div>
-          </div>
-          <nav class="topbar-nav" aria-label="Primary">
-            <button class="top-nav-btn active" data-view="overview">Scan</button>
-            <button class="top-nav-btn" data-view="guides">Guides</button>
-            <button class="top-nav-btn" data-view="dossiers">Saved <span id="navDossiersCount">0</span></button>
-            <button class="top-nav-btn" data-view="settings">Settings</button>
-            <button class="top-nav-btn" data-view="session">Session <span id="navSessionBadge">—</span></button>
-          </nav>
-        </div>
+        <h1 id="pageTitle">Auto Case Desk</h1>
         <div class="topbar-actions">
-          <span class="status-stamp" id="sideAuthPill">...</span>
           <button class="btn btn-ghost" id="btnPrintReport">Print / PDF</button>
           <button class="btn btn-primary-outline" id="btnSaveDossier">Save</button>
           <button class="btn btn-ghost" id="btnExportHtml">HTML</button>
@@ -147,7 +187,6 @@
         </div>
         <div class="hidden" id="catFilterTabs"></div>
         <div class="hidden" id="overviewModules"></div>
-        <h1 class="hidden" id="pageTitle">Home</h1>
 
         <!-- Hidden legacy select kept safe for dynamic nav -->
         <select id="quickModule" class="hidden"></select>
@@ -1019,6 +1058,50 @@
         <div id="dynamicOutput" class="stack-gap"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: PHONEINFOGA -->
+      <section class="view" id="view-phoneinfoga">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="piInput" class="input input-lg" type="text" placeholder="+919876543210 or +14155552671" autocomplete="off" />
+            <button id="btnRunPi" class="btn btn-primary btn-lg">Run</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <label class="checkbox-inline"><input type="checkbox" id="piOvh" checked /> OVH Lookup</label>
+              <span class="meta-tag" id="piMeta">—</span>
+            </div>
+            <button class="btn btn-xs btn-ghost" id="btnPiToCase">Send → Auto Case</button>
+          </div>
+        </div>
+        <div id="piOutput" class="stack-gap"></div>
+      </section>
+
+      <!-- BUILT-IN TOOL: HYGIENE GRADER (A+ TO F) -->
+      <section class="view" id="view-hygiene">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="hyInput" class="input input-lg" type="text" placeholder="example.com or alice@example.com" autocomplete="off" />
+            <button id="btnRunHy" class="btn btn-primary btn-lg">Grade</button>
+          </div>
+          <div class="toolbar-row">
+            <span class="meta-tag">SPF · DMARC · DKIM · TLS expiry · Security Headers → OWASP Guide links</span>
+            <button class="btn btn-xs btn-ghost" id="btnHyToCase">Send → Auto Case</button>
+          </div>
+        </div>
+        <div id="hyOutput" class="stack-gap"></div>
+      </section>
+
+      <!-- BUILT-IN TOOL: EXIF / PDF METADATA -->
+      <section class="view" id="view-metadata">
+        <div class="dispatch-box" id="metaDropZone" style="text-align:center;padding:34px 20px;">
+          <input type="file" id="metaPageFile" accept="image/*,.pdf" class="hidden" />
+          <div style="font-family:var(--serif);font-size:20px;margin-bottom:8px;">Drop Photo or PDF here</div>
+          <div class="meta-tag mb-md">100% local extraction · GPS coordinates + embedded map · Camera · PDF Author · SHA-256 / MD5 (max 15 MB)</div>
+          <button type="button" class="btn btn-primary" id="btnMetaPagePick">Choose File</button>
+        </div>
+        <div id="metaPageOutput" class="stack-gap"></div>
+      </section>
+
       <!-- DEFENSIVE REFERENCE: OWASP CHEAT SHEET SERIES & RESOURCE DIRECTORY -->
       <section class="view" id="view-guides">
         <div class="dispatch-box">
@@ -1126,6 +1209,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=export1"></script>
+  <script src="/static/app.js?v=split1"></script>
 </body>
 </html>

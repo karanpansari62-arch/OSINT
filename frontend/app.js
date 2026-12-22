@@ -15,7 +15,10 @@
   };
 
   const VIEW_META = {
-    overview: 'Home',
+    overview: 'Auto Case Desk',
+    phoneinfoga: 'PhoneInfoga',
+    hygiene: 'Hygiene Grader',
+    metadata: 'EXIF / Metadata',
     email: 'Email',
     gaia: 'Gaia ID',
     drive: 'Drive',
@@ -95,6 +98,7 @@
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'maryam') loadMyMeta();
     if (view === 'guides') loadOwaspGuides();
+    if (view === 'phoneinfoga') loadPiMeta();
     if (view === 'settings') loadSettingsView();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -4163,6 +4167,189 @@
       if (!state.lastResult && !pipeHits.length) return toast('NOTHING TO EXPORT');
       _downloadFile(`${_exportBaseName()}.csv`, buildCsvReport(), 'text/csv;charset=utf-8');
       toast('EXPORTED CSV');
+    });
+  }
+
+  // --- Standalone Tool Views: PhoneInfoga, Hygiene Grader, EXIF/Metadata ---
+  async function loadPiMeta() {
+    try {
+      const r = await fetch('/api/tools/phoneinfoga/meta');
+      const m = await r.json();
+      if ($('#piMeta')) $('#piMeta').textContent = `v${m.version} · ${m.cli_ready ? 'cli OK' : 'no cli'}`;
+    } catch { /* ignore */ }
+  }
+
+  if ($('#btnRunPi')) {
+    $('#btnRunPi').addEventListener('click', async () => {
+      const phone = $('#piInput').value.trim();
+      if (!phone) return toast('PHONE REQUIRED');
+      const btn = $('#btnRunPi');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const r = await fetch('/api/tools/phoneinfoga/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, use_ovh: Boolean($('#piOvh') && $('#piOvh').checked) }),
+        });
+        const res = await r.json();
+        if (!r.ok) return toast(res.detail || 'PHONEINFOGA ERROR');
+        const d = res.data || {};
+        const dorksHtml = Object.entries(d.dorks || {}).map(([grp, links]) => `
+          <div class="sheet">
+            <div class="sheet-head"><h2>${esc(grp)}</h2><span class="meta-tag">${links.length}</span></div>
+            <div class="chip-list">${links.map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</div>
+          </div>`).join('');
+        $('#piOutput').innerHTML = `
+          <div class="sheet">
+            <div class="sheet-head"><h2>${esc(d.number || phone)}</h2><span class="meta-tag">${d.dorks_count ?? 0} dorks</span></div>
+            ${kvGrid(d.local || {})}
+            ${Object.keys(d.ovh || {}).length ? `<div class="mt-md">${kvGrid(d.ovh)}</div>` : ''}
+          </div>
+          ${dorksHtml}`;
+        state.lastModule = 'phoneinfoga';
+        state.lastTarget = d.number || phone;
+        state.lastResult = res;
+        toast(`PHONEINFOGA · ${d.dorks_count ?? 0} DORKS`);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Run';
+      }
+    });
+  }
+  if ($('#btnPiToCase')) {
+    $('#btnPiToCase').addEventListener('click', () => {
+      const v = $('#piInput').value.trim();
+      if (v) window._pivotAll(v);
+    });
+  }
+
+  if ($('#btnRunHy')) {
+    $('#btnRunHy').addEventListener('click', async () => {
+      const target = $('#hyInput').value.trim();
+      if (!target) return toast('DOMAIN OR EMAIL REQUIRED');
+      const btn = $('#btnRunHy');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const r = await fetch('/api/tools/hygiene/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target }),
+        });
+        const res = await r.json();
+        if (!r.ok) return toast(res.detail || 'HYGIENE ERROR');
+        const d = res.data || {};
+        const g = d.grade || '—';
+        const gCls = (g === 'A+' || g === 'A' || g === 'B') ? 'pill-green' : ((g === 'C' || g === 'D') ? 'pill-amber' : 'pill-red');
+        const bd = d.breakdown || {};
+        const tls = d.tls || {};
+        const rows = (d.findings || []).map((f) => {
+          const sCls = f.severity === 'pass' ? 'pill-green' : (f.severity === 'warn' ? 'pill-amber' : 'pill-red');
+          const guideBtn = (f.owasp_slug && f.severity !== 'pass') ? `<button class="btn btn-xs btn-ghost" onclick="window._openGuide('${esc(f.owasp_slug)}')">OWASP →</button>` : '';
+          return `<tr><td><strong>${esc(f.check)}</strong></td><td><span class="pill ${sCls}">${esc(f.severity)}</span></td><td class="meta-tag">${esc(f.detail)}</td><td>${guideBtn}</td></tr>`;
+        }).join('');
+        $('#hyOutput').innerHTML = `
+          <div class="sheet">
+            <div class="sheet-head">
+              <h2>${esc(d.domain || target)}</h2>
+              <span class="pill ${gCls}" style="font-size:13px;padding:4px 10px;">${esc(g)} · ${d.score ?? 0}/100</span>
+            </div>
+            ${kvGrid({
+              'Email Auth': `${bd.email_auth ?? 0}/${bd.email_max ?? 40}`,
+              TLS: `${bd.tls ?? 0}/${bd.tls_max ?? 25}${tls.days_left != null ? ` (${tls.days_left}d)` : ''}`,
+              Headers: `${bd.headers ?? 0}/${bd.headers_max ?? 35}`,
+              SPF: (d.spf && d.spf.policy) || '—',
+              DMARC: (d.dmarc && d.dmarc.policy) || '—',
+              DKIM: (d.dkim_selectors || []).join(', ') || 'none',
+            })}
+            <div class="table-wrap mt-md"><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th><th>Fix</th></tr></thead><tbody>${rows}</tbody></table></div>
+          </div>`;
+        state.lastModule = 'hygiene';
+        state.lastTarget = d.domain || target;
+        state.lastResult = res;
+        toast(`HYGIENE · ${g} (${d.score ?? 0}/100)`);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Grade';
+      }
+    });
+  }
+  if ($('#btnHyToCase')) {
+    $('#btnHyToCase').addEventListener('click', () => {
+      const v = $('#hyInput').value.trim();
+      if (v) window._pivotAll(v);
+    });
+  }
+
+  async function handleMetaToContainer(file, targetEl) {
+    if (!file || !targetEl) return;
+    if (file.size > 15 * 1024 * 1024) return toast('MAX 15 MB');
+    toast(`EXTRACTING ${file.name}…`);
+    try {
+      const buf = await file.arrayBuffer();
+      const r = await fetch('/api/tools/metadata/extract?geocode=true', {
+        method: 'POST',
+        headers: { 'X-Filename': file.name, 'Content-Type': 'application/octet-stream' },
+        body: buf,
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'METADATA ERROR');
+      const d = res.data || {};
+      let gpsHtml = '';
+      if (d.gps) {
+        const g = d.gps;
+        const addr = (d.reverse_geo && d.reverse_geo.display_name) || '';
+        const coordStr = `${g.lat}, ${g.lng}`;
+        gpsHtml = `
+          <div class="mt-md" style="border-top:1px solid var(--rule);padding-top:12px;">
+            <div class="checks" style="justify-content:space-between;margin-bottom:8px;">
+              <strong>GPS: <span class="mono">${esc(coordStr)}</span>${g.altitude != null ? ` · ${esc(String(g.altitude))}m` : ''}</strong>
+              <div class="checks">
+                <a class="btn btn-xs btn-ghost" href="${esc(g.gmaps_url)}" target="_blank" rel="noopener">Google Maps ↗</a>
+                <a class="btn btn-xs btn-ghost" href="${esc(g.osm_url)}" target="_blank" rel="noopener">OSM ↗</a>
+                <button class="btn btn-xs btn-primary-outline" onclick="window._pivotAll('${esc(coordStr)}')">Scan Coords →</button>
+              </div>
+            </div>
+            ${addr ? `<div class="meta-tag mb-md">${esc(addr)}</div>` : ''}
+            <iframe src="${esc(g.osm_embed_url)}" style="width:100%;height:260px;border:1px solid var(--rule-strong);" loading="lazy"></iframe>
+          </div>`;
+      }
+      const rawEntries = Object.entries(d.tags || {});
+      const rawHtml = rawEntries.length
+        ? `<details class="mt-md"><summary class="meta-tag" style="cursor:pointer;">All tags (${rawEntries.length})</summary><div class="table-wrap mt-sm" style="max-height:260px;overflow-y:auto;"><table><tbody>${rawEntries.map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join('')}</tbody></table></div></details>`
+        : '';
+      targetEl.innerHTML = `
+        <div class="sheet">
+          <div class="sheet-head"><h2>${esc(d.filename || file.name)}</h2><div><span class="chip">${esc(d.kind || 'file')}</span> ${d.gps ? '<span class="pill pill-green">GPS FOUND</span>' : '<span class="meta-tag">no GPS</span>'}</div></div>
+          ${kvGrid({ Size: `${Math.round((d.size_bytes || 0) / 1024)} KB`, MIME: d.mime || '—', 'SHA-256': (d.sha256 || '').slice(0, 20) + '…', MD5: d.md5 || '—' })}
+          ${Object.keys(d.camera || {}).length ? `<div class="mt-sm">${kvGrid(d.camera)}</div>` : ''}
+          ${Object.keys(d.pdf || {}).length ? `<div class="mt-sm">${kvGrid(d.pdf)}</div>` : ''}
+          ${Object.keys(d.timestamps || {}).length ? `<div class="mt-sm">${kvGrid(d.timestamps)}</div>` : ''}
+          ${gpsHtml}${rawHtml}
+        </div>`;
+      state.lastModule = 'metadata';
+      state.lastTarget = d.filename || file.name;
+      state.lastResult = res;
+      toast(d.gps ? 'METADATA + GPS EXTRACTED' : `METADATA OK (${d.tags_count || 0} tags)`);
+    } catch {
+      toast('UPLOAD FAILED');
+    }
+  }
+
+  if ($('#btnMetaPagePick') && $('#metaPageFile')) {
+    $('#btnMetaPagePick').addEventListener('click', () => $('#metaPageFile').click());
+    $('#metaPageFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) handleMetaToContainer(f, $('#metaPageOutput'));
+      e.target.value = '';
+    });
+  }
+  const metaDZ = $('#metaDropZone');
+  if (metaDZ) {
+    metaDZ.addEventListener('dragover', (e) => { e.preventDefault(); metaDZ.style.outline = '2px dashed var(--accent)'; });
+    metaDZ.addEventListener('dragleave', () => { metaDZ.style.outline = ''; });
+    metaDZ.addEventListener('drop', (e) => {
+      e.preventDefault();
+      metaDZ.style.outline = '';
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleMetaToContainer(f, $('#metaPageOutput'));
     });
   }
 
