@@ -48,5 +48,10 @@
     "url": "https://github.com/evilsocket/xray.git",
     "commit": "7e8cc67eecca1d01454dfcf12a1c13af80f3b5c6",
     "branch": "master"
+  },
+  "dnsrecon": {
+    "url": "https://github.com/darkoperator/dnsrecon.git",
+    "commit": "992de40902040db73e4a17bf0a26b2583a52f591",
+    "branch": "master"
   }
 }

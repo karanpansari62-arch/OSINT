@@ -27,6 +27,7 @@
     email_verify: 'Email Check',
     aquatone: 'Aquatone',
     xray: 'XRay',
+    dnsrecon: 'DNSRecon',
     recon_ng: 'Recon-ng',
     session: 'Session',
     dossiers: 'Saved',
@@ -79,6 +80,7 @@
     if (view === 'email_verify') loadEvMeta();
     if (view === 'aquatone') loadAqMeta();
     if (view === 'xray') loadXrayMeta();
+    if (view === 'dnsrecon') loadDrMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -1114,6 +1116,11 @@
       const xd = (d.data && d.data.data) || d.data || {};
       $('#xrayInput').value = d.target || '';
       renderXrayHosts(xd.hosts || [], xd.summary || {}, xd.viewdns_history || []);
+    } else if (d.module === 'dnsrecon') {
+      switchView('dnsrecon');
+      const dd = (d.data && d.data.data) || d.data || {};
+      $('#drInput').value = d.target || '';
+      renderDrResult(dd);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1791,6 +1798,7 @@
     sylva_phone: 'Phone',
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
+    dnsrecon: 'DNSRecon',
     xray: 'XRay',
     aquatone: 'Aquatone',
   };
@@ -2164,6 +2172,14 @@
           'SpiderDAL Assets',
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      } else if (tool === 'dnsrecon') {
+        const byType = d.by_type || {};
+        const tags = Object.entries(byType).map(([k, v]) => `<span class="chip">${esc(k)}: ${v}</span>`).join('');
+        addPipeIntelCard(
+          'DNSRecon Records',
+          `${chainTag}<span class="meta-tag">${d.total_records ?? 0} records · ${d.unique_hosts ?? 0} hosts</span>`,
+          tags ? `<div class="chip-list">${tags}</div>` : '<div class="muted">No DNS records returned</div>'
         );
       } else if (tool === 'xray') {
         const hosts = d.hosts || [];
@@ -2624,6 +2640,169 @@
       stopXray();
       toast('XRAY STREAM ENDED');
     };
+  });
+
+  // --- DNSRecon Plugin Tool (DNSRecon 1.6.3 CLI + JSON + Pipeline Pivots) ---
+  let drLastData = null;
+  let drTypeFilter = '';
+
+  async function loadDrMeta() {
+    try {
+      const r = await fetch('/api/tools/dnsrecon/meta');
+      const m = await r.json();
+      $('#drMeta').textContent = `v${m.version} · ${m.cli_ready ? 'cli OK' : 'no cli'}${m.shodan_set ? ' · shodan' : ''}`;
+    } catch { /* ignore */ }
+  }
+
+  function syncDrControls() {
+    const t = $('#drType').value;
+    $('#drDict').classList.toggle('hidden', t !== 'brt' && t !== 'snoop');
+    $('#drStdFlags').classList.toggle('hidden', t !== 'std');
+    $('#drInput').placeholder = t === 'rvl' ? '192.0.2.0/24 or first-last' : 'example.com';
+  }
+  $('#drType').addEventListener('change', syncDrControls);
+
+  function renderDrTable() {
+    const recs = ((drLastData && drLastData.records) || []).filter((r) => !drTypeFilter || r.type === drTypeFilter);
+    $('#drOutput').classList.toggle('hidden', !recs.length);
+    $('#drTbody').innerHTML = recs.map((r) => {
+      const name = r.name || r.domain || r.zone || '—';
+      const addr = r.address || r.target || r.exchange || r.mname || r.strings || '—';
+      const skip = new Set(['type', 'name', 'domain', 'address', 'target', 'exchange', 'mname', 'strings']);
+      const extra = Object.entries(r)
+        .filter(([k, v]) => !skip.has(k) && v !== '' && v != null)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(' · ');
+      return `
+        <tr>
+          <td><span class="chip">${esc(r.type || 'OTHER')}</span></td>
+          <td class="mono">${esc(String(name))}</td>
+          <td class="mono">${esc(String(addr))}</td>
+          <td class="meta-tag">${esc(extra || '—')}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  function renderDrResult(data) {
+    drLastData = data || {};
+    drTypeFilter = '';
+    const recs = drLastData.records || [];
+    const hosts = drLastData.hosts || [];
+    $('#drStats').classList.remove('hidden');
+    $('#drStatRecs').textContent = drLastData.total_records ?? recs.length;
+    $('#drStatHosts').textContent = drLastData.unique_hosts ?? hosts.length;
+    $('#drStatIps').textContent = drLastData.unique_ips ?? 0;
+    $('#drStatTime').textContent = drLastData.elapsed_s != null ? `${drLastData.elapsed_s}s` : '—';
+
+    $('#btnDrToXray').classList.toggle('hidden', !drLastData.target || drLastData.type === 'rvl');
+    $('#btnDrToAq').classList.toggle('hidden', !hosts.length);
+    $('#btnDrToRn').classList.toggle('hidden', !hosts.length);
+
+    const byType = drLastData.by_type || {};
+    const keys = Object.keys(byType);
+    if (keys.length) {
+      $('#drTypeChips').classList.remove('hidden');
+      $('#drTypeChips').innerHTML =
+        `<button class="chip active" data-drf="">All (${recs.length})</button>` +
+        keys.map((k) => `<button class="chip" data-drf="${esc(k)}">${esc(k)} (${byType[k]})</button>`).join('');
+      $$('#drTypeChips [data-drf]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          $$('#drTypeChips [data-drf]').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          drTypeFilter = btn.dataset.drf || '';
+          renderDrTable();
+        });
+      });
+    } else {
+      $('#drTypeChips').classList.add('hidden');
+    }
+    renderDrTable();
+
+    if (!recs.length && (drLastData.stdout || drLastData.stderr || drLastData.error)) {
+      $('#drRaw').classList.remove('hidden');
+      $('#drRaw').innerHTML = `<pre>${esc(drLastData.error || drLastData.stdout || drLastData.stderr)}</pre>`;
+    } else {
+      $('#drRaw').classList.add('hidden');
+    }
+  }
+
+  $('#btnRunDr').addEventListener('click', async () => {
+    const val = $('#drInput').value.trim();
+    const scan_type = $('#drType').value;
+    if (!val) return toast(scan_type === 'rvl' ? 'IP RANGE REQUIRED' : 'DOMAIN REQUIRED');
+    const btn = $('#btnRunDr');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const payload = {
+        domain: scan_type === 'rvl' ? '' : val,
+        ip_range: scan_type === 'rvl' ? val : '',
+        scan_type,
+        dictionary: $('#drDict').value,
+        nameservers: $('#drNs').value.trim(),
+        axfr: $('#drAxfr').checked,
+        spf_rev: $('#drSpf').checked,
+        crtsh: $('#drCrt').checked,
+        whois: $('#drWhois').checked,
+        dnssec: $('#drDnssec').checked,
+        use_shodan: $('#drShodan').checked,
+        tcp: $('#drTcp').checked,
+      };
+      const r = await fetch('/api/tools/dnsrecon/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'DNSRECON ERROR');
+      renderDrResult(res.data || {});
+      state.lastModule = 'dnsrecon';
+      state.lastResult = res;
+      toast(`DNSRECON · ${(res.data || {}).total_records ?? 0} RECORDS`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnDrToXray').addEventListener('click', () => {
+    const t = (drLastData && drLastData.target) || $('#drInput').value.trim();
+    if (!t) return;
+    switchView('xray');
+    $('#xrayInput').value = t;
+    toast(`LOADED ${t} IN XRAY`);
+  });
+
+  $('#btnDrToAq').addEventListener('click', () => {
+    const hosts = ((drLastData && drLastData.hosts) || []).slice(0, 15);
+    if (!hosts.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = hosts.join('\n');
+    toast(`LOADED ${hosts.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnDrToRn').addEventListener('click', async () => {
+    const hosts = (drLastData && drLastData.hosts) || [];
+    if (!hosts.length) return;
+    const payload = {
+      query: (drLastData && drLastData.target) || $('#drInput').value.trim(),
+      profiles: [],
+      graph: {
+        nodes: hosts.map((h) => ({
+          id: `domain:${h}`,
+          label: h,
+          type: 'domain',
+          source: 'dnsrecon',
+          url: `https://${h}`,
+        })),
+      },
+    };
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
   });
 
   loadStatus();

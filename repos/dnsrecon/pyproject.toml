@@ -1,0 +1,132 @@
+[project]
+name = "dnsrecon"
+description = "DNS Enumeration Script"
+readme = "README.md"
+authors = [{ name = "Carlos Perez", email = "carlos_perez@darkoperator.com" }]
+requires-python = ">=3.14"
+urls.Homepage = "https://github.com/darkoperator/dnsrecon"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+    "Operating System :: OS Independent",
+]
+dynamic = ["version"]
+dependencies = [
+    "dnspython==2.9.2",
+    "netaddr",
+    "httpx==0.28.1",
+    "loguru==0.8.0",
+    "fastapi==0.139.0",
+    "uvicorn[standard]==0.54.0",
+    "slowapi==0.1.10",
+    "stamina==26.1.0",
+    "ujson==5.13.0",
+]
+
+[project.optional-dependencies]
+# DNS over HTTPS (-n https://...) and DNS over QUIC (-n quic://...) name servers
+doh = ["dnspython[doh]"]
+doq = ["dnspython[doq]"]
+dev = [
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "ruff==0.17.6",
+    "pyupgrade==3.22.0",
+    "types-ujson==5.10.0.20250822"
+]
+
+[project.scripts]
+dnsrecon = "dnsrecon.__main__:main"
+restdnsrecon = "dnsrecon.api_cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "dnsrecon.cli.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["dnsrecon*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.txt"]
+
+# Installs the man page to <prefix>/share/man/man1 so `man dnsrecon` works after install.
+# Regenerate with: uv run python tools/generate_manpage.py
+[tool.setuptools.data-files]
+"share/man/man1" = ["man/dnsrecon.1"]
+
+[build-system]
+requires = ["setuptools>=82.0.1"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+minversion = "8.0.0"
+addopts = "--no-header"
+testpaths = [
+    "tests",
+    "tests/discovery/",
+]
+
+[tool.uv]
+python-preference = "managed"
+
+[tool.uv.pip]
+python-version = "3.14"
+
+[tool.ruff]
+# Exclude a variety of commonly ignored directories.
+exclude = [
+    "tests",
+    ".eggs",
+    ".git",
+    ".git-rewrite",
+    ".mypy_cache",
+    ".pyenv",
+    ".pytest_cache",
+    ".pytype",
+    ".ruff_cache",
+    ".github",
+    ".venv",
+    ".vscode",
+    ".idea",
+    "__pypackages__",
+    "build",
+    "dist",
+    "site-packages",
+    "venv",
+]
+
+line-length = 130
+target-version = "py314"
+show-fixes = true
+
+[tool.ruff.lint]
+select = ["E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "UP",
+    "TCH",
+    "FA",
+    "RUF",
+    "PT",
+    ]
+ignore = ["E721", "F403", "F405", "F811", "UP030", "RUF059"]
+
+# Allow fix for all enabled rules (when `--fix`) is provided.
+fixable = ["ALL"]
+unfixable = []
+
+# Allow unused variables when underscore-prefixed.
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.format]
+# Like Black, use double quotes for strings.
+quote-style = "single"
+indent-style = "space"
+
+# Like Black, respect magic trailing commas.
+skip-magic-trailing-comma = false
+
+# Like Black, automatically detect the appropriate line ending.
+line-ending = "auto"

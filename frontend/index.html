@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=xray1" />
+  <link rel="stylesheet" href="/static/styles.css?v=dnsr1" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +90,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="wmn" checked /> WhatsMyName</label>
             <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
+            <label class="toggle-chip active"><input type="checkbox" value="dnsrecon" checked /> DNSRecon</label>
             <label class="toggle-chip active"><input type="checkbox" value="xray" checked /> XRay</label>
             <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
             <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
@@ -621,6 +622,83 @@
         <div id="xrayHistory" class="sheet hidden"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: DNSRECON -->
+      <section class="view" id="view-dnsrecon">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="drInput" class="input input-lg" type="text" placeholder="example.com" autocomplete="off" />
+            <select id="drType" class="select select-lg" style="max-width:155px;">
+              <option value="std" selected>std</option>
+              <option value="crt">crt</option>
+              <option value="axfr">axfr</option>
+              <option value="srv">srv</option>
+              <option value="caa">caa</option>
+              <option value="brt">brt</option>
+              <option value="rvl">rvl (CIDR)</option>
+              <option value="bing">bing</option>
+              <option value="yand">yand</option>
+              <option value="snoop">snoop</option>
+              <option value="tld">tld</option>
+              <option value="zonewalk">zonewalk</option>
+            </select>
+            <button id="btnRunDr" class="btn btn-primary btn-lg">Run</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="drDict" class="select select-sm hidden">
+                <option value="namelist" selected>namelist (1.9k)</option>
+                <option value="top1mil-5000">top1mil-5000 (5k)</option>
+                <option value="top1mil-20000">top1mil-20000 (20k)</option>
+                <option value="top1mil">top1mil (114k)</option>
+                <option value="snoop">snoop</option>
+              </select>
+              <input id="drNs" class="input input-sm" type="text" placeholder="NS (optional)" style="width:130px;padding:5px 8px;" />
+              <span id="drStdFlags" class="checks">
+                <label class="checkbox-inline"><input type="checkbox" id="drAxfr" /> AXFR</label>
+                <label class="checkbox-inline"><input type="checkbox" id="drSpf" /> SPF</label>
+                <label class="checkbox-inline"><input type="checkbox" id="drCrt" checked /> crt.sh</label>
+                <label class="checkbox-inline"><input type="checkbox" id="drWhois" /> Whois</label>
+                <label class="checkbox-inline"><input type="checkbox" id="drDnssec" /> DNSSEC</label>
+                <label class="checkbox-inline"><input type="checkbox" id="drShodan" /> Shodan</label>
+              </span>
+              <label class="checkbox-inline"><input type="checkbox" id="drTcp" /> TCP</label>
+              <span class="meta-tag" id="drMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnDrToXray">→ XRay</button>
+              <button class="btn btn-xs btn-ghost hidden" id="btnDrToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnDrToRn">Sync → Recon-ng</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="drStats">
+          <div class="kpi-cell"><div class="kpi-label">Records</div><div class="kpi-value" id="drStatRecs">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Hosts</div><div class="kpi-value" id="drStatHosts" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Unique IPs</div><div class="kpi-value" id="drStatIps">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Time</div><div class="kpi-value" id="drStatTime" style="color:var(--accent);">—</div></div>
+        </div>
+
+        <div id="drTypeChips" class="chip-list hidden" style="margin-bottom:10px;"></div>
+
+        <div id="drOutput" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Name</th>
+                  <th>Address / Target</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="drTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="drRaw" class="sheet hidden"></div>
+      </section>
+
       <!-- BUILT-IN TOOL: RECON-NG -->
       <section class="view" id="view-recon_ng">
         <div class="dispatch-box">
@@ -716,6 +794,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=xray1"></script>
+  <script src="/static/app.js?v=dnsr1"></script>
 </body>
 </html>

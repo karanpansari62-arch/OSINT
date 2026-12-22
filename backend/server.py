@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -314,6 +314,54 @@ async def api_xray_stream(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+class DnsreconScanRequest(BaseModel):
+    domain: str = ""
+    scan_type: str = "std"
+    dictionary: str = "namelist"
+    ip_range: str = ""
+    nameservers: str = ""
+    axfr: bool = False
+    spf_rev: bool = False
+    crtsh: bool = False
+    whois: bool = False
+    dnssec: bool = False
+    use_shodan: bool = False
+    filter_wildcard: bool = True
+    tcp: bool = False
+    threads: int = Field(default=10, ge=1, le=40)
+    lifetime: float = Field(default=3.0, ge=1.0, le=10.0)
+
+
+@app.get("/api/tools/dnsrecon/meta")
+async def api_dnsrecon_meta() -> Dict[str, Any]:
+    return dnsrecon_tool.get_meta()
+
+
+@app.post("/api/tools/dnsrecon/scan")
+async def api_dnsrecon_scan(req: DnsreconScanRequest) -> Dict[str, Any]:
+    try:
+        data = await dnsrecon_tool.run_scan(
+            domain=req.domain,
+            scan_type=req.scan_type,
+            dictionary=req.dictionary,
+            ip_range=req.ip_range,
+            nameservers=req.nameservers,
+            axfr=req.axfr,
+            spf_rev=req.spf_rev,
+            crtsh=req.crtsh,
+            whois=req.whois,
+            dnssec=req.dnssec,
+            use_shodan=req.use_shodan,
+            filter_wildcard=req.filter_wildcard,
+            tcp=req.tcp,
+            threads=req.threads,
+            lifetime=req.lifetime,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": bool(data.get("ok")), "module": "dnsrecon", "target": data.get("target") or req.domain or req.ip_range, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")
