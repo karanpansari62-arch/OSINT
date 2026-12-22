@@ -108,6 +108,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "username", "label": "Username", "placeholder": "octocat"}],
         ),
+        ToolSpec(
+            id="sylva",
+            name="Sylva",
+            category="recon",
+            order=20,
+            endpoint="/api/tools/sylva",
+            method="POST",
+            input_type="text",
+            placeholder="username / email / phone / domain",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "query", "label": "Target", "placeholder": "username / email / phone"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))

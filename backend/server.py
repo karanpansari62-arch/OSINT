@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import sherlock_tool
+from tools import sherlock_tool, sylva_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -72,6 +72,54 @@ async def api_status() -> Dict[str, Any]:
 @app.get("/api/tools")
 async def api_tools() -> Dict[str, Any]:
     return get_registered_tools(get_status())
+
+
+class SylvaRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=500)
+    mode: str = Field(default="branch", pattern="^(branch|github|reddit|pgp|phone|domain|patterns)$")
+    depth: int = Field(default=2, ge=1, le=2)
+    region: str = "IN"
+    urls: list[str] = Field(default_factory=list)
+
+
+class SettingsUpdateRequest(BaseModel):
+    updates: Dict[str, Any]
+
+
+@app.get("/api/tools/sylva/meta")
+async def api_sylva_meta() -> Dict[str, Any]:
+    return {**sylva_tool.get_meta(), "keys": storage.get_settings_masked()}
+
+
+@app.post("/api/tools/sylva/config")
+async def api_sylva_config(req: SettingsUpdateRequest) -> Dict[str, Any]:
+    return {"keys": storage.set_settings(req.updates)}
+
+
+@app.post("/api/tools/sylva")
+async def api_sylva_run(req: SylvaRequest) -> Dict[str, Any]:
+    cfg = storage.get_settings_raw()
+    gh_tok = cfg.get("github_token", "")
+    gl_tok = cfg.get("gitlab_token", "")
+    vp_key = cfg.get("veriphone_key", "")
+
+    if req.mode == "github":
+        data = await sylva_tool.scan_github(req.query, github_token=gh_tok)
+    elif req.mode == "reddit":
+        data = await sylva_tool.scan_reddit(req.query)
+    elif req.mode == "pgp":
+        data = await sylva_tool.scan_pgp(req.query, github_token=gh_tok, gitlab_token=gl_tok)
+    elif req.mode == "phone":
+        data = await sylva_tool.analyze_phone(req.query, region=req.region, veriphone_key=vp_key)
+    elif req.mode == "domain":
+        data = sylva_tool.analyze_domain(req.query)
+    elif req.mode == "patterns":
+        urls = req.urls if req.urls else [req.query]
+        data = await sylva_tool.scan_patterns(urls)
+    else:
+        data = await sylva_tool.run_branch(req.query, depth=req.depth, settings=cfg, urls=req.urls)
+
+    return {"ok": True, "module": "sylva", "mode": req.mode, "target": req.query, "data": data}
 
 
 @app.get("/api/tools/sherlock/stats")

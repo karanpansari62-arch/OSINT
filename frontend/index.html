@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=sherlock1" />
+  <link rel="stylesheet" href="/static/styles.css?v=sylva1" />
 </head>
 <body>
   <div class="app-shell">
@@ -277,6 +277,51 @@
         </div>
       </section>
 
+      <!-- BUILT-IN TOOL: SYLVA -->
+      <section class="view" id="view-sylva">
+        <div class="dispatch-box">
+          <div class="underline-tabs" id="sylvaTabs">
+            <button class="utab active" data-sylva="branch">Branch</button>
+            <button class="utab" data-sylva="github">GitHub</button>
+            <button class="utab" data-sylva="reddit">Reddit</button>
+            <button class="utab" data-sylva="pgp">PGP</button>
+            <button class="utab" data-sylva="phone">Phone</button>
+            <button class="utab" data-sylva="domain">Domain</button>
+            <button class="utab" data-sylva="patterns">Patterns</button>
+            <button class="utab" data-sylva="keys">Keys</button>
+          </div>
+
+          <div id="sylvaRunPane" class="mt-md">
+            <div class="dispatch-row">
+              <input id="sylvaInput" class="input input-lg" type="text" placeholder="username / email / phone / domain" />
+              <select id="sylvaDepth" class="select select-lg">
+                <option value="1">Depth 1</option>
+                <option value="2" selected>Depth 2</option>
+              </select>
+              <button id="btnRunSylva" class="btn btn-primary btn-lg">Run</button>
+            </div>
+            <div class="toolbar-row" id="sylvaPhoneOpts" style="display:none;">
+              <label class="checkbox-inline">Region: <input id="sylvaRegion" class="input input-sm" type="text" value="IN" style="width:60px;" /></label>
+            </div>
+          </div>
+
+          <div id="sylvaKeysPane" class="mt-md hidden">
+            <div class="two-col">
+              <div class="field"><label>GitHub Token <span class="muted" id="sk_github_token"></span></label><input id="in_github_token" class="input" type="password" placeholder="ghp_..." /></div>
+              <div class="field"><label>GitLab Token <span class="muted" id="sk_gitlab_token"></span></label><input id="in_gitlab_token" class="input" type="password" placeholder="glpat-..." /></div>
+              <div class="field"><label>Veriphone Key <span class="muted" id="sk_veriphone_key"></span></label><input id="in_veriphone_key" class="input" type="password" placeholder="optional" /></div>
+              <div class="field"><label>IntelX Key <span class="muted" id="sk_intelx_key"></span></label><input id="in_intelx_key" class="input" type="password" placeholder="optional" /></div>
+              <div class="field"><label>Endato Name</label><input id="in_endato_name" class="input" type="text" placeholder="optional" /></div>
+              <div class="field"><label>Endato Key <span class="muted" id="sk_endato_key"></span></label><input id="in_endato_key" class="input" type="password" placeholder="optional" /></div>
+            </div>
+            <div class="toolbar-row" style="justify-content:flex-end;">
+              <button id="btnSaveSylvaKeys" class="btn btn-primary">Save Keys</button>
+            </div>
+          </div>
+        </div>
+        <div id="sylvaOutput" class="stack-gap"></div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -328,6 +373,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=sherlock1"></script>
+  <script src="/static/app.js?v=sylva1"></script>
 </body>
 </html>

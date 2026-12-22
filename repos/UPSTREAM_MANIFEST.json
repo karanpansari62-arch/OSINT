@@ -8,5 +8,10 @@
     "url": "https://github.com/sherlock-project/sherlock.git",
     "commit": "e11fd4e2196f46c30ef7e66edd7329b380850b2b",
     "branch": "master"
+  },
+  "sylva": {
+    "url": "https://github.com/ppfeister/sylva.git",
+    "commit": "6ecbf62b7703f37073ce63f02d7e380739c0692e",
+    "branch": "master"
   }
 }

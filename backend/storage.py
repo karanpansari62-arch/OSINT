@@ -42,6 +42,12 @@ def init_db() -> None:
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS tool_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         conn.commit()
@@ -128,3 +134,55 @@ def delete_dossier(dossier_id: str) -> bool:
         cur = conn.execute("DELETE FROM dossiers WHERE id = ?", (dossier_id,))
         conn.commit()
     return cur.rowcount > 0
+
+
+ALLOWED_SETTINGS = {
+    "github_token",
+    "gitlab_token",
+    "veriphone_key",
+    "intelx_key",
+    "endato_name",
+    "endato_key",
+}
+SECRET_SETTINGS = {"github_token", "gitlab_token", "veriphone_key", "intelx_key", "endato_key"}
+
+
+def get_settings_raw() -> Dict[str, str]:
+    with _lock, _connect() as conn:
+        rows = conn.execute("SELECT key, value FROM tool_settings").fetchall()
+    return {r["key"]: r["value"] for r in rows}
+
+
+def get_settings_masked() -> Dict[str, Any]:
+    raw = get_settings_raw()
+    out: Dict[str, Any] = {}
+    for k in sorted(ALLOWED_SETTINGS):
+        v = raw.get(k, "")
+        if k in SECRET_SETTINGS:
+            masked = (v[:4] + "..." + v[-3:]) if len(v) > 10 else ("********" if v else "")
+            out[k] = {"set": bool(v), "masked": masked}
+        else:
+            out[k] = v
+    return out
+
+
+def set_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
+    now = _utc_now()
+    with _lock, _connect() as conn:
+        for k, v in updates.items():
+            if k not in ALLOWED_SETTINGS or v is None:
+                continue
+            val = str(v).strip()
+            if val == "":
+                conn.execute("DELETE FROM tool_settings WHERE key = ?", (k,))
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO tool_settings (key, value, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
+                    """,
+                    (k, val, now),
+                )
+        conn.commit()
+    return get_settings_masked()

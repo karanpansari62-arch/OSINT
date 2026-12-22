@@ -22,6 +22,7 @@
     geolocate: 'BSSID',
     spiderdal: 'SpiderDAL',
     sherlock: 'Sherlock',
+    sylva: 'Sylva',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -68,6 +69,7 @@
     $('#pageTitle').textContent = titleOverride || VIEW_META[view] || 'GHUNT';
     if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
     if (view === 'sherlock') loadSherlockStats();
+    if (view === 'sylva') loadSylvaMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -403,6 +405,7 @@
     else if (mod === 'geolocate') { $('#bssidInput').value = val; switchView('geolocate'); $('#btnRunBssid').click(); }
     else if (mod === 'spiderdal') { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
     else if (mod === 'sherlock') { $('#shInput').value = val; switchView('sherlock'); $('#btnRunSh').click(); }
+    else if (mod === 'sylva') { $('#sylvaInput').value = val; switchView('sylva'); $('#btnRunSylva').click(); }
     else {
       const tool = state.tools.find((t) => t.id === mod);
       if (!tool) return;
@@ -1093,6 +1096,10 @@
       $('#shInput').value = d.target || '';
       $('#shStatFound').textContent = shResults.filter((x) => x.status === 'found').length;
       renderShTable();
+    } else if (d.module === 'sylva') {
+      switchView('sylva');
+      $('#sylvaInput').value = d.target || '';
+      renderSylvaResult((d.data && d.data.mode) || 'branch', (d.data && d.data.data) || {});
     }
     toast(`OPENED: ${d.title}`);
   };
@@ -1237,6 +1244,187 @@
     es.onerror = () => stopSherlock();
   });
   $('#shInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunSh').click(); });
+
+  // --- Sylva Plugin Tool ---
+  let sylvaMode = 'branch';
+
+  const SYLVA_PH = {
+    branch: 'username / email',
+    github: 'GitHub username or email',
+    reddit: 'Reddit username',
+    pgp: 'username / email / fingerprint / keyid',
+    phone: '+919876543210',
+    domain: 'sub.example.com',
+    patterns: 'https://about.me/user',
+  };
+
+  async function loadSylvaMeta() {
+    try {
+      const r = await fetch('/api/tools/sylva/meta');
+      const m = await r.json();
+      const k = m.keys || {};
+      ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_key'].forEach((name) => {
+        const el = $(`#sk_${name}`);
+        if (el) el.textContent = k[name] && k[name].set ? `(${k[name].masked})` : '';
+      });
+      if (k.endato_name) $('#in_endato_name').value = k.endato_name;
+    } catch { /* ignore */ }
+  }
+
+  $$('#sylvaTabs .utab').forEach((t) => {
+    t.addEventListener('click', () => {
+      $$('#sylvaTabs .utab').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      sylvaMode = t.dataset.sylva;
+      const isKeys = sylvaMode === 'keys';
+      $('#sylvaRunPane').classList.toggle('hidden', isKeys);
+      $('#sylvaKeysPane').classList.toggle('hidden', !isKeys);
+      $('#sylvaPhoneOpts').style.display = sylvaMode === 'phone' ? 'flex' : 'none';
+      $('#sylvaDepth').style.display = sylvaMode === 'branch' ? '' : 'none';
+      if (!isKeys) $('#sylvaInput').placeholder = SYLVA_PH[sylvaMode] || 'target';
+      else loadSylvaMeta();
+    });
+  });
+
+  $('#btnSaveSylvaKeys').addEventListener('click', async () => {
+    const updates = {};
+    ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_name', 'endato_key'].forEach((k) => {
+      const v = $(`#in_${k}`).value.trim();
+      if (v) updates[k] = v;
+    });
+    if (!Object.keys(updates).length) return toast('NO CHANGES');
+    await fetch('/api/tools/sylva/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates }),
+    });
+    ['github_token', 'gitlab_token', 'veriphone_key', 'intelx_key', 'endato_key'].forEach((k) => ($(`#in_${k}`).value = ''));
+    await loadSylvaMeta();
+    toast('KEYS SAVED');
+  });
+
+  window._pivotSherlock = (handle) => {
+    $('#shInput').value = handle;
+    switchView('sherlock');
+    $('#btnRunSh').click();
+  };
+
+  function renderEmailChips(emails) {
+    if (!emails || !emails.length) return '';
+    return `<div class="chip-list mt-sm">${emails
+      .map((em) => `<span class="id-token">${esc(em)} <button class="copy-btn" onclick="window._pivotEmail('${esc(em)}')">GHunt→</button></span>`)
+      .join('')}</div>`;
+  }
+
+  function renderHandleChips(handles) {
+    if (!handles || !handles.length) return '';
+    return `<div class="chip-list mt-sm">${handles
+      .map((h) => `<span class="id-token">@${esc(h)} <button class="copy-btn" onclick="window._pivotSherlock('${esc(h)}')">Sherlock→</button></span>`)
+      .join('')}</div>`;
+  }
+
+  function renderSylvaGithub(gh) {
+    if (!gh) return '';
+    let html = '<div class="sheet"><div class="sheet-head"><h2>GitHub</h2></div>';
+    if (gh.error) html += `<div class="info-box mb-md">${esc(gh.error)}</div>`;
+    if (gh.profile) html += kvGrid(gh.profile);
+    if (gh.emails_found && gh.emails_found.length) html += `<div class="mt-md"><div class="block-label">Emails</div>${renderEmailChips(gh.emails_found)}</div>`;
+    if (gh.commit_identities && gh.commit_identities.length) {
+      html += `<div class="mt-md"><div class="block-label">Commit Identities (${gh.commit_identities.length})</div><div class="table-wrap mt-sm"><table><thead><tr><th>Name</th><th>Email</th><th>Repo</th><th>Type</th></tr></thead><tbody>${gh.commit_identities
+        .map((c) => `<tr><td>${esc(c.name)}</td><td><code>${esc(c.email)}</code></td><td class="muted">${esc(c.repo)}</td><td>${c.is_noreply ? '<span class="pill">noreply</span>' : '<span class="pill pill-amber">DIRECT</span>'}</td></tr>`)
+        .join('')}</tbody></table></div></div>`;
+    }
+    if (gh.repos && gh.repos.length) {
+      html += `<div class="mt-md"><div class="block-label">Repos</div><div class="chip-list">${gh.repos.map((r) => `<a class="chip" href="${esc(r.html_url)}" target="_blank">${esc(r.name)} (${r.stars}★)</a>`).join('')}</div></div>`;
+    }
+    return html + '</div>';
+  }
+
+  function renderSylvaReddit(rd) {
+    if (!rd || rd.skipped) return '';
+    let html = '<div class="sheet"><div class="sheet-head"><h2>Reddit</h2></div>';
+    if (rd.error) html += `<div class="info-box mb-md">${esc(rd.error)}</div>`;
+    if (!rd.found) return html + `<div class="muted">Not found</div></div>`;
+    if (rd.profile) html += kvGrid(rd.profile);
+    if (rd.top_subreddits && rd.top_subreddits.length) {
+      html += `<div class="mt-md"><div class="block-label">Subreddits</div><div class="chip-list">${rd.top_subreddits.map((s) => `<span class="chip">r/${esc(s.subreddit)} (${s.count})</span>`).join('')}</div></div>`;
+    }
+    if (rd.recent_comments && rd.recent_comments.length) {
+      html += `<div class="mt-md stack-gap">${rd.recent_comments.slice(0, 6).map((c) => `<div class="rule-block"><strong>r/${esc(c.subreddit)}</strong> <a href="${esc(c.url)}" target="_blank">↗</a><div class="muted mt-sm">${esc(c.body)}</div></div>`).join('')}</div>`;
+    }
+    return html + '</div>';
+  }
+
+  function renderSylvaPgp(pgp) {
+    if (!pgp) return '';
+    const hits = pgp.hits || [];
+    return `<div class="sheet"><div class="sheet-head"><h2>PGP</h2><span class="meta-tag">${hits.length} / ${pgp.targets_checked || 0}</span></div>${
+      hits.length
+        ? hits.map((h) => `<div class="rule-block mt-sm"><strong>${esc(h.provider)}</strong> ${h.profile_url ? `<a href="${esc(h.profile_url)}" target="_blank">↗</a>` : ''}${renderEmailChips(h.emails)}</div>`).join('')
+        : '<div class="muted">No hits</div>'
+    }</div>`;
+  }
+
+  function renderSylvaResult(mode, d) {
+    const out = $('#sylvaOutput');
+    if (mode === 'github') out.innerHTML = renderSylvaGithub(d);
+    else if (mode === 'reddit') out.innerHTML = renderSylvaReddit(d);
+    else if (mode === 'pgp') out.innerHTML = renderSylvaPgp(d);
+    else if (mode === 'phone') out.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Phone</h2></div>${kvGrid(d)}</div>`;
+    else if (mode === 'domain') out.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Domain</h2></div>${kvGrid(d)}</div>`;
+    else if (mode === 'patterns') {
+      const links = d.discovered || [];
+      out.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Patterns</h2><span class="meta-tag">${links.length}</span></div>${
+        links.length
+          ? `<div class="table-wrap"><table><thead><tr><th>From</th><th>Platform</th><th>ID</th><th>URL</th></tr></thead><tbody>${links.map((l) => `<tr><td>${esc(l.source)}</td><td><strong>${esc(l.platform)}</strong></td><td><code>${esc(l.identifier)}</code></td><td><a href="${esc(l.url)}" target="_blank">${esc(l.url)}</a></td></tr>`).join('')}</tbody></table></div>`
+          : '<div class="muted">No links</div>'
+      }</div>`;
+    } else {
+      const sum = d.summary || {};
+      out.innerHTML =
+        `<div class="sheet"><div class="sheet-head"><h2>Summary</h2></div>${kvGrid({
+          repos: sum.github_repos,
+          commits: sum.commit_identities,
+          pgp_hits: sum.pgp_hits,
+          reddit: sum.reddit_found ? 'YES' : 'NO',
+          cross_links: sum.cross_links,
+        })}${renderEmailChips(sum.emails_found)}${renderHandleChips(sum.handles_found)}</div>` +
+        renderSylvaGithub(d.github) +
+        renderSylvaPgp(d.pgp) +
+        renderSylvaReddit(d.reddit);
+    }
+  }
+
+  $('#btnRunSylva').addEventListener('click', async () => {
+    const query = $('#sylvaInput').value.trim();
+    if (!query) return toast('ENTER TARGET');
+    const btn = $('#btnRunSylva');
+    btn.disabled = true; btn.textContent = '...';
+    $('#sylvaOutput').innerHTML = '';
+    try {
+      const r = await fetch('/api/tools/sylva', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          mode: sylvaMode,
+          depth: Number($('#sylvaDepth').value || 2),
+          region: ($('#sylvaRegion').value || 'IN').trim(),
+        }),
+      });
+      const res = await r.json();
+      state.lastModule = 'sylva';
+      state.lastTarget = query;
+      state.lastResult = res;
+      state.lastGraph = { nodes: [], edges: [] };
+      renderSylvaResult(sylvaMode, res.data || {});
+    } catch (e) {
+      $('#sylvaOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+  $('#sylvaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunSylva').click(); });
 
   loadStatus();
 })();
