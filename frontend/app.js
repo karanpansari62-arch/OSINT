@@ -18,6 +18,7 @@
     overview: 'Auto Case Desk',
     phoneinfoga: 'PhoneInfoga',
     hygiene: 'Hygiene Grader',
+    kraken: 'Kraken Survey',
     metadata: 'EXIF / Metadata',
     email: 'Email',
     gaia: 'Gaia ID',
@@ -99,6 +100,7 @@
     if (view === 'maryam') loadMyMeta();
     if (view === 'guides') loadOwaspGuides();
     if (view === 'phoneinfoga') loadPiMeta();
+    if (view === 'kraken') loadKrakenView();
     if (view === 'settings') loadSettingsView();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -4350,6 +4352,125 @@
       metaDZ.style.outline = '';
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (f) handleMetaToContainer(f, $('#metaPageOutput'));
+    });
+  }
+
+  // --- Kraken Web Interface Survey & Review Tracker (`Sw4mpf0x/Kraken` port) ---
+  let krStateFilter = '';
+
+  async function loadKrakenView() {
+    const project = ($('#krProject') && $('#krProject').value.trim()) || 'default';
+    try {
+      const [mr, hr] = await Promise.all([
+        fetch('/api/tools/kraken/meta'),
+        fetch(`/api/tools/kraken/hosts?project=${encodeURIComponent(project)}&state=${encodeURIComponent(krStateFilter)}`),
+      ]);
+      const meta = await mr.json();
+      const data = await hr.json();
+      if ($('#krMeta')) $('#krMeta').textContent = `${meta.total_hosts ?? 0} total · ${meta.screenshots_ready ? 'chromium OK' : 'no browser'}`;
+      const c = data.counts || {};
+      if ($('#krCntUn')) $('#krCntUn').textContent = c.unchecked ?? 0;
+      if ($('#krCntIp')) $('#krCntIp').textContent = c.in_progress ?? 0;
+      if ($('#krCntRev')) $('#krCntRev').textContent = c.reviewed ?? 0;
+      if ($('#krCntFlag')) $('#krCntFlag').textContent = c.flagged ?? 0;
+
+      const items = data.items || [];
+      if (!$('#krOutput')) return;
+      $('#krOutput').innerHTML = items.length
+        ? items.map((it) => `
+          <div class="sheet">
+            <div class="sheet-head">
+              <div>
+                <a class="mono" href="${esc(it.url)}" target="_blank" rel="noopener"><strong>${esc(it.url)}</strong></a>
+                ${it.status_code ? `<span class="pill ${it.status_code < 400 ? 'pill-green' : 'pill-amber'}">${esc(String(it.status_code))}</span>` : ''}
+                ${it.title ? `<span class="meta-tag"> · ${esc(it.title)}</span>` : ''}
+              </div>
+              <div class="checks">
+                <select class="select select-sm" onchange="window._krUpdate('${esc(it.id)}', {review_state: this.value})">
+                  <option value="unchecked"${it.review_state === 'unchecked' ? ' selected' : ''}>unchecked</option>
+                  <option value="in_progress"${it.review_state === 'in_progress' ? ' selected' : ''}>in_progress</option>
+                  <option value="reviewed"${it.review_state === 'reviewed' ? ' selected' : ''}>reviewed</option>
+                  <option value="flagged"${it.review_state === 'flagged' ? ' selected' : ''}>flagged</option>
+                </select>
+                <button class="btn btn-xs btn-ghost" onclick="window._krDelete('${esc(it.id)}')">Del</button>
+              </div>
+            </div>
+            <div class="two-col" style="grid-template-columns:${it.screenshot_url ? '260px 1fr' : '1fr'};gap:14px;">
+              ${it.screenshot_url ? `<img src="${esc(it.screenshot_url)}" alt="${esc(it.url)}" style="width:100%;height:150px;object-fit:cover;border:1px solid var(--rule-strong);" />` : ''}
+              <div class="stack-gap" style="gap:8px;">
+                <input class="input input-sm" type="text" placeholder="tags (comma separated)" value="${esc(it.tags || '')}" id="krTags_${esc(it.id)}" />
+                <textarea class="input textarea" rows="2" placeholder="Assessment notes…" id="krNotes_${esc(it.id)}">${esc(it.notes || '')}</textarea>
+                <div><button class="btn btn-xs btn-primary-outline" onclick="window._krSaveText('${esc(it.id)}')">Save Notes</button></div>
+              </div>
+            </div>
+          </div>`).join('')
+        : '<div class="sheet"><div class="empty-state">No hosts surveyed yet in this project.</div></div>';
+    } catch { /* ignore */ }
+  }
+
+  window._krUpdate = async (id, body) => {
+    const r = await fetch(`/api/tools/kraken/hosts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) { loadKrakenView(); toast('UPDATED'); }
+    else toast('UPDATE FAILED');
+  };
+
+  window._krSaveText = (id) => {
+    const tags = $(`#krTags_${id}`) ? $(`#krTags_${id}`).value : '';
+    const notes = $(`#krNotes_${id}`) ? $(`#krNotes_${id}`).value : '';
+    window._krUpdate(id, { tags, notes });
+  };
+
+  window._krDelete = async (id) => {
+    const r = await fetch(`/api/tools/kraken/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (r.ok) { loadKrakenView(); toast('DELETED'); }
+  };
+
+  $$('#krFilterChips [data-krf]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('#krFilterChips [data-krf]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      krStateFilter = btn.dataset.krf || '';
+      loadKrakenView();
+    });
+  });
+
+  if ($('#krProject')) $('#krProject').addEventListener('change', loadKrakenView);
+
+  if ($('#btnRunKr')) {
+    $('#btnRunKr').addEventListener('click', async () => {
+      const targets = $('#krInput').value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      if (!targets.length) return toast('HOST OR URL REQUIRED');
+      const project = ($('#krProject') && $('#krProject').value.trim()) || 'default';
+      const btn = $('#btnRunKr');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const r = await fetch('/api/tools/kraken/survey', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project, targets, screenshots: Boolean($('#krShots') && $('#krShots').checked) }),
+        });
+        const d = await r.json();
+        if (!r.ok) return toast(d.detail || 'SURVEY ERROR');
+        await loadKrakenView();
+        toast(`KRAKEN · +${d.added} ADDED · ${d.screenshots_taken} SHOTS`);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Survey & Add';
+      }
+    });
+  }
+
+  if ($('#btnKrReport')) {
+    $('#btnKrReport').addEventListener('click', async () => {
+      const project = ($('#krProject') && $('#krProject').value.trim()) || 'default';
+      const r = await fetch(`/api/tools/kraken/report?project=${encodeURIComponent(project)}`);
+      if (!r.ok) return toast('REPORT FAILED');
+      const md = await r.text();
+      _downloadFile(`kraken-${project}.md`, md, 'text/markdown;charset=utf-8');
+      toast('KRAKEN REPORT EXPORTED');
     });
   }
 

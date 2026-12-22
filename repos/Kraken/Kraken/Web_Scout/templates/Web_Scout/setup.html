@@ -1,0 +1,527 @@
+{% extends "base.html" %}
+{% block head %}
+<style>
+    .modal.loading .modal-content:before {
+        content: 'Processing...';
+        text-align: center;
+        line-height: 155px;
+        font-size: 20px;
+        background: rgba(0, 0, 0, .8);
+        position: absolute;
+        top: 55px;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        color: #EEE;
+        z-index: 1000;
+    }
+
+</style>
+{% endblock %}
+{% block body %}
+<div class="center-block" style="width:95%;">
+    <div class="alert alert-success" id="success-alert" style="z-index:5;position:absolute;width:95%;top:55px">
+            <button type="button" class="close" data-dismiss="alert">x</button>
+            <strong>Success!</strong>
+            <span id="success-text"></span>
+    </div>
+    <div class="alert alert-warning" id="warning-alert" style="z-index:5;position:absolute;width:95%;top:55px">
+            <button type="button" class="close" data-dismiss="alert">x</button>
+            <strong>Warning!</strong>
+            <span id="warning-text"></span>
+    </div>
+</div>
+
+<div class="modal fade" id="confirm-action" tabindex="-1" role="dialog" aria-labelledby="ConfirmAction" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-hidden="true">×</button>
+                <h4 class="modal-title" id="myModalLabel">Validation Check</h4>
+            </div>
+            <div class="modal-body">
+                <p>You are about to <b><i class="title"></i></b>.
+                <p>Do you want to proceed?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger btn-ok">Confirm</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="add-url-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">×</button>
+                <h4 class="modal-title" id="myModalLabel">Add URL</h4>
+            </div>
+            <div class="modal-body">
+                <form id="add-url-form">
+                {% csrf_token %}
+                <p>Enter a line delimited list of URLs to screenshot</p>
+                <textarea placeholder="URLs..." value="" class="form-control" rows="7" id="address-textarea" name="address-textarea"></textarea>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger btn-ok" id="add-url-submit" data-action="add-url">Submit</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="add-address-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">×</button>
+                <h4 class="modal-title" id="myModalLabel">Add Address</h4>
+            </div>
+            <div class="modal-body">
+                <form id="add-address-form">
+                    {% csrf_token %}
+                    <p>Enter a line or comma delimited list of addresses with CIDR notation below</p>
+                    <textarea placeholder="Addresses..." value="" class="form-control" rows="7" id="address-textarea" name="address-textarea"></textarea>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger btn-ok" id="add-address-submit" data-action="add-address">Submit</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="add-hostname-modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">×</button>
+                <h4 class="modal-title" id="myModalLabel">Add Hostname</h4>
+            </div>
+            <div class="modal-body">
+                <form id="add-hostname-form">
+                    {% csrf_token %}
+                    <p>Enter a line delimited list of hostnames below</p>
+                    <textarea placeholder="Addresses..." value="" class="form-control" rows="7" id="address-textarea" name="address-textarea"></textarea>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger btn-ok" id="add-hostname-submit" data-action="add-hostname">Submit</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="well">
+        <div class="panel panel-primary" style="border-color: #222;background-color: #f5f5f5">
+            <div class="panel-heading" style="border-color: #222;background-color: #222"><h3>1. Provide Host Data</h3></div>
+            <div class="panel-body">
+                <p><h3>Scan Addresses</h3></p>
+                <p>Use this section to perform Nmap scans on your networking using Kraken.</p>
+            <div class="btn-group">
+                <button type="button" id="checkall" class="btn btn-sm btn-default">Select All</button>
+                <input type="checkbox" id="flagstone" style="display: none;" />
+                <button style="box-sizing: border-box;" type="button" class="btn btn-default btn-sm dropdown-toggle" data-toggle="dropdown">
+                    <span class="caret" style="margin-right:-3px"></span>&#160
+                    <span class="sr-only">Toggle Dropdown</span>
+                </button>
+                <ul class="dropdown-menu">
+                    <li><a href="" id="delete">Delete Selected</a></li>
+                    <li><a href="" id="deleteall">Delete All</a></li>
+                </ul>
+            </div>
+
+            <form id="scan-form" method="POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <div style="margin-left:20px" id="addresslist" class="row">
+                        <br>
+                        {% for address in addresses %}
+                        <div class="col-lg-2 col-md-3 col-sm-3 col-xs-4" id="{{ address.AddressID }}" style="word-wrap: break-word">
+                            <input type="checkbox" name="{{ address.AddressID }}" value="on"> &#160 {% if address.Hostname %}{{ address.Hostname }}{% else %}{{ address.Address }}/{{ address.Cidr }}{% endif %}
+                        </div>
+                        {% endfor %}
+                    </div><br>
+                    <button data-toggle="modal" data-target="#add-address-modal" type="button" class="btn btn-sm btn-default">Add Address</button>
+                    <button data-toggle="modal" data-target="#add-hostname-modal" type="button" class="btn btn-sm btn-default">Add Hostname</button>
+                    <br><br>
+                    <div style="margin-bottom:5px"><span id="scan_progress"></span></div>
+                    <button data-toggle="modal" data-target="#confirm-action" data-description="begin scanning selected addresses" data-action="scan" id="scan-submit" class="btn btn-primary">Start Scan</button>&#160&#160
+                </div>
+            </form>
+            <h4 style="text-align: center">---------------or---------------</h4>
+            <form id="parse-form" method="POST" role="form" enctype="multipart/form-data">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <input type="hidden" class="form-control" name="action" value="parse"/>
+                    <p><h3>Import Nmap XML</h3></p>
+                    <p>Upload an Nmap XML file to be parsed. Hosts and interfaces will be parsed and imported into the database.</p>
+                    <div style="margin-bottom:5px"><span id="parse_progress"></span></div>
+                    <div class="input-group">
+                        <label class="input-group-btn">
+                            <span class="btn btn-default">
+                                Browse&hellip; <input id="uploadfile" name="parsefile" type="file" style="display: none;" multiple>
+                            </span>
+                        </label>
+                        <input type="text" class="form-control" readonly>
+                    </div><br>
+                    <button data-toggle="modal" data-description="parse a file into the Kraken database" data-action="parse" id="parse" class="btn btn-primary">Parse File</button>
+                </div>
+            </form>
+            <h4 style="text-align: center">---------------or---------------</h4>
+            <form  id="add-url-form" method = "POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <input type="hidden" class="form-control" name="action" value="addurl"/>
+                    <p><h3>Add URL Paths</h3></p>
+                    <p>Add specific URL paths to screenshot rather than enumerating the interfaces on a host.</p>
+                    <button data-toggle="modal" data-target="#add-url-modal" type="button" class="btn btn-primary">Add URL</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="panel panel-primary" style="border-color: #222;background-color: #f5f5f5">
+        <div class="panel-heading" style="border-color: #222;background-color: #222"><h3>2. Take Screenshots</h3></div>
+        <div class="panel-body">
+            <form  id="screenshot-form" method = "POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <input type="hidden" class="form-control" name="action" value="screenshot"/>
+                    <p><h3>Take Screenshots</h3></p>
+                    <p>Take screenshots of all interfaces identified in Step 1.</p>
+                    <input type="checkbox" name="overwrite" value="True"> Overwrite Current Screenshots<br><br>
+                    <p>(Optional) Socks Proxy Settings</p>
+                    <input type="text" name="proxyhost" placeholder="Host">:<input type="text" name="proxyport" style="width:60px" placeholder="Port"><br>
+                    <div style="margin-bottom:5px"><span id="screenshot_progress"></span></div>
+                    <button data-toggle="modal" data-target="#confirm-action" data-description="take screenshots" data-action="screenshot" id="screenshot" class="btn btn-primary">Take Screenshots</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="panel panel-primary" style="border-color: #222;background-color: #f5f5f5">
+        <div class="panel-heading" style="border-color: #222;background-color: #222"><h3>Optional Actions</h3></div>
+        <div class="panel-body">
+            <form  id="runmodules-form" method = "POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <p><h3>Test Default Credentials</h3></p>
+                    <p>Test for default credentials on interfaces identified by Kraken. Notes will automatically be entered for hosts found to have default credentials configured.</p>
+                    <div style="margin-bottom:5px"><span id="runmodules_progress"></span></div>
+                    <button data-toggle="modal" data-target="#confirm-action" data-description="check default credentials" data-action="runmodules" id="runmodules" class="btn btn-primary">Test Credentials</button>
+                </div>
+            </form>
+            <form  id="cleardb-form" method = "POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <input type="hidden" class="form-control" name="action" value="cleardb"/>
+                    <p><h3>Clear Database</h3></p>
+                    <p>Clear the Hosts and Interfaces tables</p>
+                    <div style="margin-bottom:5px"><span id="cleardb_progress"></span></div>
+                    <button data-toggle="modal" data-target="#confirm-action" data-description="clear the database" data-action="cleardb" id="cleardb" class="btn btn-primary">Clear Database</button>
+                </div>
+            </form>
+            <form  id="removescreenshots-form" method = "POST">
+                <div class="form-group">
+                    {% csrf_token %}
+                    <input type="hidden" class="form-control" name="action" value="removescreenshots"/>
+                    <p><h3>Remove Screenshots</h3></p>
+                    <p>Delete all screenshots in the screenshot folder.</p>
+                    <div style="margin-bottom:5px"><span id="removescreenshots_progress"></span></div>
+                    <button data-toggle="modal" data-target="#confirm-action" data-description="remove screenshots" data-action="removescreenshots" id="removescreenshots" class="btn btn-primary">Remove Screenshots</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+{% if uploaded %}
+    $("#success-text").text("File uploaded.")
+    $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+        $("#success-alert").hide();
+    }); 
+{% else %}
+    $("#success-alert").hide();
+{% endif %}
+{% if failedupload %}
+    $("#warning-text").text("Failed to upload file.")
+    $("#warning-alert").fadeTo(2000, 500).slideUp(500, function(){
+        $("#warning-alert").hide();
+    });
+{% else %}
+    $("#warning-alert").hide();
+{% endif %}
+    function getCookie(name) {
+        var cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            var cookies = document.cookie.split(';');
+            for (var i = 0; i < cookies.length; i++) {
+                var cookie = jQuery.trim(cookies[i]);
+                // Does this cookie string begin with the name we want?
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    // pole state of the current task
+    var PollState = function(task_id) {
+        jQuery.ajax({
+            url: "../task_state",
+            type: "GET",
+            data: "task=" + task_id,
+            success: function(task){
+                console.log(task);
+                console.log(task.process_percent);
+                if (task.process_percent) {
+                    $('#' + task_id + '_progress').text('Progress:  ' +task.process_percent + '% Complete');
+                } else if (task == 'SUCCESS' || task == 'PENDING'){
+                    $('#' + task_id + '_progress').text('Progress:  ' + task);
+                };
+     
+                // create the infinite loop of Ajax calls to check the state
+                // of the current task
+                if (task != 'SUCCESS' && task){
+                    setTimeout(function(){
+                        PollState(task_id);
+                    }, 5000);
+                };
+            }
+        });
+    };
+    PollState('cleardb');
+    PollState('parse');
+    PollState('scan');
+    PollState('screenshot');
+    PollState('removescreenshots');
+    PollState('runmodules');
+
+    $("button#cleardb").click(function(e){
+        $("#cleardb_progress").text("")
+        e.preventDefault();
+    });
+
+    $("button#removescreenshots").click(function(e){
+        $("#removescreenshots_progress").text("")
+        e.preventDefault();
+    });
+
+    $("button#add-url-submit").click(function(e){
+        e.preventDefault();
+        $.ajax({
+            type: "POST",
+            url: "",
+            data: $('form#add-url-form').serialize() + "&script=addurl",
+            success: function(data){
+                $("#success-text").text("URL(s) added.")
+                $("#success-alert").alert();
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });
+            },
+            error: function(){
+                alert("failure");
+            }
+        });
+        $('#add-url-modal').modal('hide');
+    });
+    $("button#parse").click(function(e){
+        if ( document.getElementById("uploadfile").files.length == 0 ){
+            e.preventDefault();
+            e.stopPropagation();
+            $("#warning-text").text("You must select a file to upload.");
+            $("#warning-alert").alert();
+            $("#warning-alert").fadeTo(2000, 500).slideUp(500, function(){
+                $("#warning-alert").hide();
+            });
+            console.log("no files selected");
+        };
+    });
+
+    $("button#screenshot").click(function(e){
+        $("#screenshot_progress").text("")
+        e.preventDefault();
+    });
+
+    $("button#runmodules").click(function(e){
+        $("#runmodules_progress").text("")
+        e.preventDefault();
+    });
+
+    $("button#checkall").click(function(){
+        if(document.getElementById("flagstone").checked){
+            $('#flagstone').prop('checked', false);
+            $('#scan-form input:checkbox').not(this).prop('checked', false);
+        }else{
+            $('#flagstone').prop('checked', true);
+            $('#scan-form input:checkbox').not(this).prop('checked', true);
+        }
+    });
+
+    $("button#add-address-submit").click(function(e){
+        e.preventDefault();
+        $.ajax({
+            type: "POST",
+            url: "",
+            data: $('form#add-address-form').serialize() + "&action=addaddress",
+            success: function(data){
+                $("#success-text").text("Address(es) added.")
+                $("#success-alert").alert();
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });
+                console.log(data);
+                $.each(data, function(index, address){
+                    console.log(address);
+                    $("#addresslist").append("<div class='col-lg-2 col-md-3 col-sm-3 col-xs-4' id='" + address[0] + "'><input type='checkbox' name='" + address[0] + "' /> &#160 " + address[1] + "</div>");
+                });
+            },
+            error: function(){
+                alert("failure");
+            }
+        });
+        $('#add-address-modal').modal('hide');
+    });
+
+    $("button#add-hostname-submit").click(function(e){
+        e.preventDefault();
+        $.ajax({
+            type: "POST",
+            url: "",
+            data: $('form#add-hostname-form').serialize() + "&action=addhostname",
+            success: function(data){
+                $("#success-text").text("Hostname(s) added.")
+                $("#success-alert").alert();
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });
+                console.log(data);
+                $.each(data, function(index, address){
+                    console.log(address);
+                    $("#addresslist").append("<div class='col-lg-2 col-md-3 col-sm-3 col-xs-4' id='" + address[0] + "'><input type='checkbox' name='" + address[0] + "' /> &#160 " + address[1] + "</div>");
+                });
+            },
+            error: function(){
+                alert("failure");
+            }
+        });
+        $('#add-hostname-modal').modal('hide');
+    });
+
+    $("button#scan-submit").click(function(e){
+        $("#scan_progress").text("")
+        e.preventDefault();
+    });
+
+    $('a#delete').click(function(e){
+        e.preventDefault();
+        $.ajax({
+            type: "POST",
+            url: "",
+            data: $('form#scan-form').serialize() + "&action=delete",
+            success: function(data){
+                $("#success-text").text("Addresses deleted.")
+                $("#success-alert").alert();
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });
+                console.log(data);
+                $.each(data, function(index, address){
+                    console.log(address);
+                    $("div#" + address).remove();
+                });
+            },
+            error: function(){
+                alert("failure");
+            }
+        });
+    });
+    $('a#deleteall').click(function(e){
+        e.preventDefault();
+        $.ajax({
+            type: "POST",
+            url: "",
+            data: "csrfmiddlewaretoken=" + getCookie('csrftoken') + "&action=delete&deleteall=on",
+            success: function(data){
+                $("#success-text").text("Addresses deleted.")
+                $("#success-alert").alert();
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });
+                console.log(data);
+                $('#addresslist').find('div').remove();
+            },
+            error: function(){
+                alert("failure");
+            }
+        });
+    });
+
+    $('#confirm-action').on('click', '.btn-ok', function(e) {
+        var $modalDiv = $(e.delegateTarget);
+        var action = $(this).data('action');
+        console.log("Action: "+action)
+        console.log("Description: "+$(this).data('description'));
+        var action_description = $(this).data('description')
+        $.ajax({
+            type: 'POST',
+            url: "",
+            data: $('form#' + action + '-form').serialize() + "&action=" + action,
+            success: function(msg){
+                $("#success-text").text("Request to " + action_description + " submitted.")
+                $("#success-alert").alert();
+                PollState(action);
+                $("#success-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#success-alert").hide();
+                });  
+            },
+            error: function(){
+                $("#warning-text").text("A problem was encountered while submitting your request to " + action_description + ".")
+                $("#warning-alert").alert();
+                console.log("NOPE")
+                PollState(action);
+                $("#warning-alert").fadeTo(2000, 500).slideUp(500, function(){
+                    $("#warning-alert").hide();
+                }); 
+            },
+        })
+        $modalDiv.addClass('loading');
+        setTimeout(function() {
+            $modalDiv.modal('hide').removeClass('loading');
+        }, 1000)
+    });
+
+    $('#confirm-action').on('show.bs.modal', function(e) {
+        var data = $(e.relatedTarget).data();
+        $('.title', this).text(data.description);
+        $('.btn-ok', this).data('action', data.action);
+        $('.btn-ok', this).data('description', data.description)
+    });
+
+    $(document).on('change', ':file', function() {
+        var input = $(this),
+            label = input.val().replace(/\\/g, '/').replace(/.*\//, '');
+        input.trigger('fileselect', [label]);
+    });
+    
+    $(document).ready( function() {
+        $(':file').on('fileselect', function(event, label) {
+    
+            var input = $(this).parents('.input-group').find(':text');
+    
+            if( input.length ) {
+                input.val(label);
+            } else {
+                if( label ) alert(label);
+            }
+        });
+    });
+</script>
+{% endblock %}

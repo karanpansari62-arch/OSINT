@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, `repos/theHarvester`, `repos/gdns`, `repos/phoneinfoga`, `repos/CheatSheetSeries`, and `repos/Awesome-Hacking` (interconnected inside one Auto Case Desk).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, `repos/theHarvester`, `repos/gdns`, `repos/phoneinfoga`, `repos/CheatSheetSeries`, `repos/Awesome-Hacking`, and `repos/Kraken` (each available on its own dedicated page + interconnected inside Auto Case Desk).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -31,6 +31,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 23. **Email/Domain Hygiene Grader (`web` plugin — Auto-wired on `domain` & `email` clues)** — Audits **SPF**, **DMARC**, **DKIM**, **TLS expiry/protocol**, and **HTTP Security Headers** (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), calculates an **`A+` to `F` grade (`0–100`)**, and links every weak/missing check straight to its matching local **OWASP Cheat Sheet**!
 24. **EXIF / PDF Metadata Extractor (`Photo / PDF` drag-and-drop on Auto Case Desk)** — 100% local extraction via `/usr/bin/exiftool` (+ `pypdf` fallback): camera, lens, timestamps, PDF author/creator/pages, `SHA-256`/`MD5`, plus **GPS coordinate extraction → embedded OpenStreetMap map preview**, reverse-geocode, and **`Scan Coords →`** auto-chain!
 25. **Standalone Report Exports (`HTML`, `MD`, `CSV`, `JSON`, `Print / PDF`)** — Instant client-side offline exports directly from the topbar: self-contained Swiss-paper static HTML, structured Markdown dossier, and RFC-4180 CSV spreadsheet.
+26. **Kraken Survey (`web` plugin — `Sw4mpf0x/Kraken`)** — Modern SQLite + FastAPI + headless Chromium web interface survey desk: review workflow (`unchecked`/`in_progress`/`reviewed`/`flagged`), editable tags & notes per host, project grouping, Aquatone import, and Markdown report export (legacy Django/MySQL/PhantomJS tarballs omitted).
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

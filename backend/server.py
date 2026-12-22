@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, hygiene_tool, maryam_tool, metadata_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, hygiene_tool, kraken_tool, maryam_tool, metadata_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -666,6 +666,67 @@ async def api_metadata_extract(request: Request, geocode: bool = Query(True)) ->
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "module": "metadata", "target": data["filename"], "data": data}
+
+
+class KrakenSurveyRequest(BaseModel):
+    project: str = "default"
+    targets: list[str] = Field(..., min_length=1, max_length=20)
+    screenshots: bool = True
+
+
+class KrakenImportRequest(BaseModel):
+    project: str = "default"
+    pages: list[Dict[str, Any]] = Field(default_factory=list)
+
+
+class KrakenUpdateRequest(BaseModel):
+    review_state: Optional[str] = None
+    tags: Optional[str] = None
+    notes: Optional[str] = None
+
+
+@app.get("/api/tools/kraken/meta")
+async def api_kraken_meta() -> Dict[str, Any]:
+    return kraken_tool.get_meta()
+
+
+@app.get("/api/tools/kraken/hosts")
+async def api_kraken_hosts(project: str = Query("default"), state: str = Query("")) -> Dict[str, Any]:
+    return kraken_tool.list_hosts(project=project, state=state)
+
+
+@app.post("/api/tools/kraken/survey")
+async def api_kraken_survey(req: KrakenSurveyRequest) -> Dict[str, Any]:
+    try:
+        return await kraken_tool.survey_targets(req.project, req.targets, take_screenshots=req.screenshots)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/tools/kraken/import")
+async def api_kraken_import(req: KrakenImportRequest) -> Dict[str, Any]:
+    return {"ok": True, **kraken_tool.upsert_pages(req.project, req.pages)}
+
+
+@app.patch("/api/tools/kraken/hosts/{item_id}")
+async def api_kraken_update(item_id: str, req: KrakenUpdateRequest) -> Dict[str, Any]:
+    try:
+        item = kraken_tool.update_host(item_id, review_state=req.review_state, tags=req.tags, notes=req.notes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not item:
+        raise HTTPException(status_code=404, detail="Host not found.")
+    return {"ok": True, "item": item}
+
+
+@app.delete("/api/tools/kraken/hosts/{item_id}")
+async def api_kraken_delete(item_id: str) -> Dict[str, Any]:
+    return {"deleted": kraken_tool.delete_host(item_id)}
+
+
+@app.get("/api/tools/kraken/report")
+async def api_kraken_report(project: str = Query("default")) -> PlainTextResponse:
+    return PlainTextResponse(kraken_tool.build_markdown_report(project), media_type="text/markdown")
 
 
 @app.get("/api/tools/aquatone/meta")

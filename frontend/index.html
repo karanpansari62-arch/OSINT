@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=split1" />
+  <link rel="stylesheet" href="/static/styles.css?v=kraken1" />
 </head>
 <body>
   <div class="app-shell">
@@ -1091,6 +1091,41 @@
         <div id="hyOutput" class="stack-gap"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: KRAKEN WEB INTERFACE SURVEY -->
+      <section class="view" id="view-kraken">
+        <div class="dispatch-box">
+          <textarea id="krInput" class="input textarea" rows="2" placeholder="example.com&#10;https://app.example.com"></textarea>
+          <div class="toolbar-row">
+            <div class="checks">
+              <input id="krProject" class="input input-sm" type="text" value="default" placeholder="project" style="width:130px;padding:5px 8px;" />
+              <label class="checkbox-inline"><input type="checkbox" id="krShots" checked /> Screenshots</label>
+              <span class="meta-tag" id="krMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost" id="btnKrReport">Report MD</button>
+              <button class="btn btn-primary" id="btnRunKr">Survey & Add</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip" id="krStats">
+          <div class="kpi-cell"><div class="kpi-label">Unchecked</div><div class="kpi-value" id="krCntUn">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">In Progress</div><div class="kpi-value" id="krCntIp">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Reviewed</div><div class="kpi-value" id="krCntRev" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Flagged</div><div class="kpi-value" id="krCntFlag" style="color:var(--accent);">0</div></div>
+        </div>
+
+        <div class="chip-list" id="krFilterChips">
+          <button class="chip active" data-krf="">All</button>
+          <button class="chip" data-krf="unchecked">Unchecked</button>
+          <button class="chip" data-krf="in_progress">In Progress</button>
+          <button class="chip" data-krf="reviewed">Reviewed</button>
+          <button class="chip" data-krf="flagged">Flagged</button>
+        </div>
+
+        <div id="krOutput" class="stack-gap"></div>
+      </section>
+
       <!-- BUILT-IN TOOL: EXIF / PDF METADATA -->
       <section class="view" id="view-metadata">
         <div class="dispatch-box" id="metaDropZone" style="text-align:center;padding:34px 20px;">
@@ -1209,6 +1244,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=split1"></script>
+  <script src="/static/app.js?v=kraken1"></script>
 </body>
 </html>

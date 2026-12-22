@@ -93,5 +93,10 @@
     "url": "https://github.com/Hack-with-Github/Awesome-Hacking.git",
     "commit": "440486fd08b0a0d9ad9a041a0bb234dcdf65dee2",
     "branch": "master"
+  },
+  "Kraken": {
+    "url": "https://github.com/Sw4mpf0x/Kraken.git",
+    "commit": "c5afec435906e43cfa97305b7fa18b4c3a4826bb",
+    "branch": "master"
   }
 }
