@@ -878,6 +878,7 @@ async def stream_unified_case(
     all_disposable: set[str] = set()
     all_domains: set[str] = set()
     seen_profiles: set[str] = set()
+    tracker = EvidenceTracker()
 
     yield _sse("case_start", {"clues": clues, "case_label": case_label})
 
@@ -939,17 +940,95 @@ async def stream_unified_case(
                 payload["clue"] = val
                 yield _sse("stage", payload)
             elif ev_name == "profile_hit":
-                u = (payload.get("url") or "").lower().rstrip("/")
-                if u and u not in seen_profiles:
-                    seen_profiles.add(u)
+                u = (payload.get("url") or "").strip()
+                uk = canonical_url_key(u)
+                if uk and uk not in seen_profiles:
+                    seen_profiles.add(uk)
                     case_summary["profiles"] += 1
+                snap, upgraded = tracker.record(
+                    "profile",
+                    u,
+                    payload.get("source") or "scan",
+                    label=payload.get("site") or uk,
+                    url=u,
+                )
                 payload["clue"] = val
+                payload["canonical_key"] = uk
+                if snap:
+                    payload["sources"] = snap["sources"]
+                    payload["verified"] = snap["verified"]
+                    payload["confidence"] = snap["confidence"]
                 yield _sse("profile_hit", payload)
+                if upgraded:
+                    yield _sse("evidence_update", snap)
             elif ev_name == "tool_data":
                 payload["clue"] = val
-                if payload.get("tool") == "location" and ctype != "coords":
+                tname = payload.get("tool") or ""
+                td = payload.get("data") or {}
+                if tname == "location" and ctype != "coords":
                     case_summary["locations"] += 1
                 yield _sse("tool_data", payload)
+                # Cross-tool evidence scoring across all structured tool outputs
+                recs: List[Tuple[str, str, str, str, str]] = []
+                if isinstance(td, dict):
+                    if tname == "theharvester":
+                        for h in (td.get("host_names") or []):
+                            recs.append(("domain", h, "theharvester", h, f"https://{h}"))
+                        for e in (td.get("emails") or []):
+                            if isinstance(e, dict) and e.get("email"):
+                                recs.append(("email", e["email"], "theharvester", e["email"], ""))
+                    elif tname == "dnsrecon":
+                        for h in (td.get("hosts") or []):
+                            recs.append(("domain", h, "dnsrecon", h, f"https://{h}"))
+                    elif tname == "fierce":
+                        for h in (td.get("hosts") or []):
+                            recs.append(("domain", h, "fierce", h, f"https://{h}"))
+                    elif tname == "bluto":
+                        for h in (td.get("hosts") or []):
+                            recs.append(("domain", h, "bluto", h, f"https://{h}"))
+                        for e in (td.get("emails") or []):
+                            if isinstance(e, dict) and e.get("email"):
+                                recs.append(("email", e["email"], "bluto", e["email"], ""))
+                    elif tname == "xray":
+                        for h in (td.get("hosts") or []):
+                            if isinstance(h, dict) and h.get("host"):
+                                recs.append(("domain", h["host"], "xray", h["host"], f"https://{h['host']}"))
+                    elif tname == "gdns":
+                        for h in (td.get("domains") or []):
+                            recs.append(("domain", h, "gdns", h, f"https://{h}"))
+                    elif tname == "spiderdal":
+                        for s in ((td.get("data") or {}).get("sites") or []):
+                            st = s.get("site") if isinstance(s, dict) else ""
+                            if st:
+                                recs.append(("domain", st, "spiderdal", st, f"https://{st}"))
+                    elif tname == "maryam":
+                        for h in (td.get("domains") or []):
+                            recs.append(("domain", h, "maryam", h, f"https://{h}"))
+                    elif tname == "sylva":
+                        gh_prof = ((td.get("github") or {}).get("profile") or {})
+                        if gh_prof.get("html_url"):
+                            recs.append(("profile", gh_prof["html_url"], "sylva", f"GitHub @{gh_prof.get('login','')}", gh_prof["html_url"]))
+                        if gh_prof.get("blog"):
+                            recs.append(("domain", gh_prof["blog"], "sylva", gh_prof["blog"], gh_prof["blog"]))
+                        rd = td.get("reddit") or {}
+                        if rd.get("found") and rd.get("username"):
+                            rurl = f"https://www.reddit.com/user/{rd['username']}"
+                            recs.append(("profile", rurl, "sylva", f"Reddit u/{rd['username']}", rurl))
+                        for em in ((td.get("summary") or {}).get("emails_found") or []):
+                            recs.append(("email", em, "sylva", em, ""))
+                    elif tname == "email_verify" and td.get("input"):
+                        recs.append(("email", td["input"], "email_verify", td["input"], ""))
+                    elif tname == "ghunt" and td.get("ok"):
+                        if td.get("target") and "@" in str(td.get("target")):
+                            recs.append(("email", str(td["target"]), "ghunt", str(td["target"]), ""))
+                    elif tname == "aquatone":
+                        for p in (td.get("pages") or []):
+                            if isinstance(p, dict) and p.get("status") is not None and p.get("host"):
+                                recs.append(("domain", p["host"], "aquatone", p["host"], p.get("url", "")))
+                for kind, key, src, lbl, u in recs:
+                    snap, upgraded = tracker.record(kind, key, src, label=lbl, url=u)
+                    if upgraded:
+                        yield _sse("evidence_update", snap)
             elif ev_name == "done":
                 sub_sum = payload.get("summary") or {}
                 case_summary["assets"] += int(sub_sum.get("assets") or 0)
@@ -984,16 +1063,124 @@ async def stream_unified_case(
                     if s and t:
                         master_graph.add_edge(s, t, e.get("label", "linked"))
 
+    ev_summary = tracker.summary()
+    ev_map = {(it["kind"], it["key"]): it for it in ev_summary["items"]}
+    gdict = master_graph.to_dict()
+    for node in gdict["nodes"]:
+        ntype = node.get("type")
+        match_key = ""
+        if ntype == "domain":
+            match_key = str(node.get("pivot") or node.get("label") or "").lower().strip(".")
+        elif ntype == "email":
+            match_key = str(node.get("pivot") or node.get("label") or "").replace(" [TEMP]", "").lower().strip()
+        elif ntype == "profile":
+            match_key = canonical_url_key(node.get("url") or "")
+        info = ev_map.get((ntype, match_key)) if match_key else None
+        if info:
+            node["verified"] = True
+            node["sources"] = info["sources"]
+            node["sources_count"] = info["count"]
+            node["confidence"] = info["confidence"]
+        else:
+            node["verified"] = False
+            node["sources_count"] = 1
+            node["confidence"] = "single"
+
     case_summary["emails"] = len(all_emails)
     case_summary["disposable_emails"] = len(all_disposable)
+    case_summary["verified_count"] = ev_summary["verified_count"]
+    case_summary["high_count"] = ev_summary["high_count"]
     yield _sse(
         "done",
         {
             "summary": case_summary,
             "clues": clues,
-            "graph": master_graph.to_dict(),
+            "evidence": ev_summary,
+            "graph": gdict,
             "discovered_emails": sorted(all_emails),
             "disposable_emails": sorted(all_disposable),
             "discovered_domains": sorted(all_domains),
         },
     )
+
+
+def canonical_url_key(url: str) -> str:
+    s = (url or "").strip().lower()
+    s = re.sub(r"^https?://", "", s)
+    s = re.sub(r"^www\.", "", s)
+    s = s.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+    return s
+
+
+class EvidenceTracker:
+    """Cross-tool deduplication & confidence scorer (2+ distinct tools = Verified)."""
+
+    def __init__(self) -> None:
+        self._items: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    def record(self, kind: str, raw_key: str, source: str, label: str = "", url: str = "") -> Tuple[Dict[str, Any], bool]:
+        if not raw_key or not source:
+            return {}, False
+        src = source.strip().lower()
+        if kind == "profile":
+            key = canonical_url_key(raw_key)
+        elif kind == "domain":
+            key = raw_key.strip().lower().replace("https://", "").replace("http://", "").split("/", 1)[0].strip(".")
+        elif kind == "email":
+            key = raw_key.strip().lower()
+        else:
+            key = raw_key.strip().lower()
+
+        if not key:
+            return {}, False
+
+        pair = (kind, key)
+        if pair not in self._items:
+            self._items[pair] = {
+                "kind": kind,
+                "key": key,
+                "label": label or key,
+                "url": url,
+                "sources": set(),
+            }
+        it = self._items[pair]
+        if url and not it["url"]:
+            it["url"] = url
+        if label and (not it["label"] or it["label"] == key):
+            it["label"] = label
+        prev_n = len(it["sources"])
+        it["sources"].add(src)
+        new_n = len(it["sources"])
+        snap = self._snapshot(it)
+        upgraded = new_n >= 2 and new_n > prev_n
+        return snap, upgraded
+
+    @staticmethod
+    def _snapshot(it: Dict[str, Any]) -> Dict[str, Any]:
+        srcs = sorted(it["sources"])
+        cnt = len(srcs)
+        conf = "high" if cnt >= 3 else ("verified" if cnt == 2 else "single")
+        return {
+            "kind": it["kind"],
+            "key": it["key"],
+            "label": it["label"],
+            "url": it["url"],
+            "sources": srcs,
+            "count": cnt,
+            "verified": cnt >= 2,
+            "confidence": conf,
+        }
+
+    def summary(self, limit: int = 200) -> Dict[str, Any]:
+        snaps = [self._snapshot(it) for it in self._items.values()]
+        verified = [s for s in snaps if s["verified"]]
+        verified.sort(key=lambda x: (-x["count"], x["kind"], x["key"]))
+        return {
+            "total_tracked": len(snaps),
+            "verified_count": len(verified),
+            "high_count": sum(1 for s in verified if s["count"] >= 3),
+            "profiles_verified": sum(1 for s in verified if s["kind"] == "profile"),
+            "domains_verified": sum(1 for s in verified if s["kind"] == "domain"),
+            "emails_verified": sum(1 for s in verified if s["kind"] == "email"),
+            "items": verified[:limit],
+        }

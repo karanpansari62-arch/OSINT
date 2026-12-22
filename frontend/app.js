@@ -2092,23 +2092,59 @@
       .join('');
   }
 
+  const pipeVerifiedMap = {};
+  const pipeProfileByKey = {};
+
+  function canonUrlKey(u) {
+    return String(u || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .split('#')[0]
+      .split('?')[0]
+      .replace(/\/$/, '');
+  }
+
+  function renderPipeVerified() {
+    const card = $('#pipeVerifiedCard');
+    const listEl = $('#pipeVerifiedList');
+    const cntEl = $('#pipeVerifiedCount');
+    if (!card || !listEl) return;
+    const items = Object.values(pipeVerifiedMap).sort((a, b) => (b.count - a.count) || a.kind.localeCompare(b.kind) || a.key.localeCompare(b.key));
+    if (!items.length) { card.classList.add('hidden'); return; }
+    card.classList.remove('hidden');
+    if (cntEl) cntEl.textContent = `${items.length} VERIFIED`;
+    listEl.innerHTML = items.slice(0, 60).map((it) => `
+      <span class="chip" style="border-color:var(--sage);" title="${esc(it.kind)} · confirmed by ${esc((it.sources || []).join(', '))}">
+        <span class="pill ${it.count >= 3 ? 'pill-green' : 'pill-cyan'}" style="padding:1px 5px;font-size:9px;">${it.count}×</span>
+        ${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.label || it.key)}</a>` : esc(it.label || it.key)}
+        <span class="meta-tag">[${esc((it.sources || []).join(', '))}]</span>
+      </span>`).join('');
+  }
+
   function renderPipeProfiles() {
     const tf = ($('#pipeProfileFilter').value || '').trim().toLowerCase();
+    const sorted = [...pipeHits].sort((a, b) => ((b.sources ? b.sources.length : 1) - (a.sources ? a.sources.length : 1)));
     const list = tf
-      ? pipeHits.filter((h) => `${h.site} ${h.domain || ''} ${h.source}`.toLowerCase().includes(tf))
-      : pipeHits;
+      ? sorted.filter((h) => `${h.site} ${h.domain || ''} ${(h.sources || [h.source]).join(' ')}`.toLowerCase().includes(tf))
+      : sorted;
     $('#pipeProfilesCount').textContent = pipeHits.length;
     $('#pipeProfilesList').innerHTML = list.length
       ? list
-          .map(
-            (h) => `<div class="pipe-hit-row">
+          .map((h) => {
+            const srcs = h.sources && h.sources.length ? h.sources : [h.source || 'scan'];
+            const pills = srcs.map((s) => `<span class="pill ${s === 'sherlock' ? 'pill-cyan' : (s === 'wmn' ? 'pill-purple' : 'pill-amber')}">${s === 'sherlock' ? 'SH' : (s === 'wmn' ? 'WMN' : esc(s.slice(0, 3).toUpperCase()))}</span>`).join(' ');
+            const ver = srcs.length >= 2 ? `<span class="pill pill-green">VERIFIED · ${srcs.length}×</span>` : '';
+            return `<div class="pipe-hit-row">
               <div class="pipe-hit-left">
-                <span class="pill ${h.source === 'sherlock' ? 'pill-cyan' : 'pill-purple'}">${h.source === 'sherlock' ? 'SH' : 'WMN'}</span>
+                ${pills}
                 <span class="pipe-hit-site">${esc(h.site)}</span>
+                ${ver}
               </div>
               <a class="btn btn-xs btn-ghost" href="${esc(h.url)}" target="_blank" rel="noopener">↗</a>
-            </div>`
-          )
+            </div>`;
+          })
           .join('')
       : '<div class="empty-state">No hits yet</div>';
   }
@@ -2146,6 +2182,9 @@
     pipeHits = [];
     pipeSeenUrls = new Set();
     Object.keys(pipeStageMap).forEach((k) => delete pipeStageMap[k]);
+    Object.keys(pipeVerifiedMap).forEach((k) => delete pipeVerifiedMap[k]);
+    Object.keys(pipeProfileByKey).forEach((k) => delete pipeProfileByKey[k]);
+    if ($('#pipeVerifiedCard')) $('#pipeVerifiedCard').classList.add('hidden');
     $('#pipeIntelCards').innerHTML = '';
     $('#pipeResultsWrap').classList.remove('hidden');
     if ($('#pipeProfilesSheet')) $('#pipeProfilesSheet').classList.add('hidden');
@@ -2189,13 +2228,35 @@
 
     es.addEventListener('profile_hit', (ev) => {
       const h = JSON.parse(ev.data);
-      const normUrl = (h.url || '').toLowerCase().replace(/\/$/, '');
-      if (pipeSeenUrls.has(normUrl)) return;
-      pipeSeenUrls.add(normUrl);
-      pipeHits.unshift(h);
+      const ck = h.canonical_key || canonUrlKey(h.url);
+      if (!ck) return;
+      const incoming = h.sources && h.sources.length ? h.sources : [h.source || 'scan'];
+      if (pipeProfileByKey[ck]) {
+        const cur = pipeProfileByKey[ck];
+        const merged = Array.from(new Set([...(cur.sources || []), ...incoming]));
+        cur.sources = merged;
+        cur.verified = merged.length >= 2;
+        renderPipeProfiles();
+        return;
+      }
+      const row = { ...h, canonical_key: ck, sources: Array.from(new Set(incoming)) };
+      pipeProfileByKey[ck] = row;
+      pipeSeenUrls.add(ck);
+      pipeHits.unshift(row);
       if ($('#pipeProfilesSheet')) $('#pipeProfilesSheet').classList.remove('hidden');
       $('#kpiProfiles').textContent = pipeHits.length;
       renderPipeProfiles();
+    });
+
+    es.addEventListener('evidence_update', (ev) => {
+      const it = JSON.parse(ev.data);
+      pipeVerifiedMap[`${it.kind}:${it.key}`] = it;
+      renderPipeVerified();
+      if (it.kind === 'profile' && pipeProfileByKey[it.key]) {
+        pipeProfileByKey[it.key].sources = it.sources;
+        pipeProfileByKey[it.key].verified = true;
+        renderPipeProfiles();
+      }
     });
 
     es.addEventListener('tool_data', (ev) => {
@@ -2401,14 +2462,17 @@
     es.addEventListener('done', (ev) => {
       const d = JSON.parse(ev.data);
       const sum = d.summary || {};
+      const evd = d.evidence || {};
+      (evd.items || []).forEach((it) => { pipeVerifiedMap[`${it.kind}:${it.key}`] = it; });
+      renderPipeVerified();
       $('#kpiEmails').textContent = sum.emails ?? (d.discovered_emails || []).length;
       if (sum.assets) $('#kpiAssets').textContent = sum.assets;
       const g = d.graph || { nodes: [], edges: [] };
       state.lastGraph = g;
-      state.lastResult = { ok: true, module: 'pipeline', query: q, summary: sum, profiles: pipeHits, graph: g };
+      state.lastResult = { ok: true, module: 'pipeline', query: q, summary: sum, evidence: evd, profiles: pipeHits, graph: g };
       uniGraph.setData(g);
       stopPipe();
-      toast(`DONE · ${pipeHits.length} PROFILES · ${g.nodes.length} NODES`);
+      toast(`DONE · ${pipeHits.length} PROFILES · ${evd.verified_count ?? 0} VERIFIED · ${g.nodes.length} NODES`);
     });
 
     es.onerror = () => stopPipe();

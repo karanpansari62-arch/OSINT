@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=awdir1" />
+  <link rel="stylesheet" href="/static/styles.css?v=verify1" />
 </head>
 <body>
   <div class="app-shell">
@@ -102,6 +102,13 @@
 
           <!-- Report View -->
           <div id="pipeFeedPane" class="stack-gap">
+            <div class="sheet hidden" id="pipeVerifiedCard">
+              <div class="sheet-head">
+                <h2>Cross-Tool Verified</h2>
+                <span class="pill pill-green" id="pipeVerifiedCount">0</span>
+              </div>
+              <div class="chip-list" id="pipeVerifiedList"></div>
+            </div>
             <div id="pipeIntelCards" class="stack-gap"></div>
             <div class="sheet hidden" id="pipeProfilesSheet" style="padding:0;">
               <div class="sheet-head" style="padding:14px 18px;margin-bottom:0;">
@@ -1085,6 +1092,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=awdir1"></script>
+  <script src="/static/app.js?v=verify1"></script>
 </body>
 </html>
