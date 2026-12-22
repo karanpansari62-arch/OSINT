@@ -28,5 +28,10 @@
     "url": "https://github.com/disposable-email-domains/disposable-email-domains.git",
     "commit": "c08bf2d289b45ef756e28f47f25d0b4ebc0dffe4",
     "branch": "main"
+  },
+  "burner-email-providers": {
+    "url": "https://github.com/wesbos/burner-email-providers.git",
+    "commit": "d676e736ceca59de826b1457878661d7f899c97e",
+    "branch": "master"
   }
 }

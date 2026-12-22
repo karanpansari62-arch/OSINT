@@ -1639,7 +1639,7 @@
             <h2>${esc(cr.domain || q)}</h2>
             ${cr.is_disposable ? '<span class="pill pill-red">DISPOSABLE / TEMP</span>' : '<span class="pill pill-green">NOT BLOCKED</span>'}
           </div>
-          ${kvGrid({ domain: cr.domain, disposable: cr.is_disposable ? 'YES' : 'NO', matched_rule: cr.matched_domain || '—' })}
+          ${kvGrid({ domain: cr.domain, disposable: cr.is_disposable ? 'YES' : 'NO', matched_rule: cr.matched_domain || '—', sources: (cr.sources || []).join(', ') || '—' })}
         </div>
         ${sr.items.length ? `<div class="sheet"><div class="chip-list">${sr.items.map((dom) => `<span class="chip">${esc(dom)}</span>`).join('')}</div></div>` : ''}`;
     });

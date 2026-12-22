@@ -1,4 +1,8 @@
-"""Shared Disposable Email Domains checker (`repos/disposable-email-domains`).
+"""Shared Disposable & Burner Email Domains index.
+
+Merges two official upstream repositories:
+  1. `repos/disposable-email-domains/disposable_email_blocklist.conf`
+  2. `repos/burner-email-providers/emails.txt`
 
 Used across:
   - Email Check (Reacher check-if-email-exists)
@@ -9,32 +13,47 @@ Used across:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-REPO_DIR = ROOT_DIR / "repos" / "disposable-email-domains"
-BLOCKLIST_PATH = REPO_DIR / "disposable_email_blocklist.conf"
+SOURCES = {
+    "disposable-email-domains": ROOT_DIR / "repos" / "disposable-email-domains" / "disposable_email_blocklist.conf",
+    "burner-email-providers": ROOT_DIR / "repos" / "burner-email-providers" / "emails.txt",
+}
 
 
 class DisposableIndex:
     def __init__(self) -> None:
         self.domains: Set[str] = set()
+        self.sources_map: Dict[str, List[str]] = {}
+        self.source_counts: Dict[str, int] = {}
         self.sorted_domains: List[str] = []
         self.reload()
 
     def reload(self) -> int:
-        if not BLOCKLIST_PATH.exists():
-            self.domains = set()
-            self.sorted_domains = []
-            return 0
-        items = {
-            ln.strip().lower()
-            for ln in BLOCKLIST_PATH.read_text(encoding="utf-8", errors="ignore").splitlines()
-            if ln.strip() and not ln.strip().startswith("#")
-        }
-        self.domains = items
-        self.sorted_domains = sorted(items)
-        return len(items)
+        domains: Set[str] = set()
+        sources_map: Dict[str, Set[str]] = {}
+        counts: Dict[str, int] = {}
+
+        for src_name, path in SOURCES.items():
+            if not path.exists():
+                counts[src_name] = 0
+                continue
+            entries = {
+                ln.strip().lower()
+                for ln in path.read_text(encoding="utf-8", errors="ignore").splitlines()
+                if ln.strip() and not ln.strip().startswith("#") and "." in ln
+            }
+            counts[src_name] = len(entries)
+            for dom in entries:
+                domains.add(dom)
+                sources_map.setdefault(dom, set()).add(src_name)
+
+        self.domains = domains
+        self.sources_map = {k: sorted(v) for k, v in sources_map.items()}
+        self.source_counts = counts
+        self.sorted_domains = sorted(domains)
+        return len(domains)
 
     def extract_domain(self, value: str) -> str:
         s = (value or "").strip().lower()
@@ -43,29 +62,34 @@ class DisposableIndex:
         s = s.removeprefix("https://").removeprefix("http://").split("/", 1)[0].split(":", 1)[0].strip(".")
         return s
 
-    def match(self, value: str) -> Optional[str]:
-        """Returns matched blocklist domain (exact or parent domain), else None."""
+    def match_with_sources(self, value: str) -> Tuple[Optional[str], List[str]]:
+        """Returns (matched_domain, list_of_sources) for exact or parent domain."""
         dom = self.extract_domain(value)
         if not dom:
-            return None
+            return None, []
         parts = dom.split(".")
         for i in range(len(parts) - 1):
             candidate = ".".join(parts[i:])
             if candidate in self.domains:
-                return candidate
-        return None
+                return candidate, self.sources_map.get(candidate, [])
+        return None, []
+
+    def match(self, value: str) -> Optional[str]:
+        matched, _ = self.match_with_sources(value)
+        return matched
 
     def is_disposable(self, value: str) -> bool:
         return self.match(value) is not None
 
     def check(self, value: str) -> Dict[str, Any]:
         dom = self.extract_domain(value)
-        matched = self.match(dom)
+        matched, srcs = self.match_with_sources(dom)
         return {
             "input": value.strip(),
             "domain": dom,
             "is_disposable": matched is not None,
             "matched_domain": matched,
+            "sources": srcs,
         }
 
     def search(self, query: str = "", limit: int = 100) -> Dict[str, Any]:
@@ -81,9 +105,9 @@ class DisposableIndex:
 
     def stats(self) -> Dict[str, Any]:
         return {
-            "repo_present": REPO_DIR.exists(),
             "blocklist_count": len(self.domains),
-            "source": "repos/disposable-email-domains/disposable_email_blocklist.conf",
+            "source_counts": self.source_counts,
+            "sources_present": {k: p.exists() for k, p in SOURCES.items()},
         }
 
 

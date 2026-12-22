@@ -244,7 +244,7 @@ async def verify_email(
 
     username, domain = target.split("@", 1)
     suggestion = f"{username}@{DOMAIN_TYPOS[domain]}" if domain in DOMAIN_TYPOS else None
-    disp_match = disposable_tool.index.match(domain)
+    disp_match, disp_sources = disposable_tool.index.match_with_sources(domain)
     is_disposable = disp_match is not None
     is_role = username in ROLES_SET
     is_b2c = domain in B2C_SET
@@ -291,6 +291,7 @@ async def verify_email(
         "misc": {
             "is_disposable": is_disposable,
             "disposable_match": disp_match,
+            "disposable_sources": disp_sources,
             "is_role_account": is_role,
             "is_b2c": is_b2c,
             "gravatar_url": gravatar_url,
