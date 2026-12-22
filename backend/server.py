@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -560,6 +560,25 @@ async def api_gdns_lookup(req: GdnsLookupRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "module": "gdns", "target": ", ".join(req.targets[:3]), "data": data}
+
+
+class PhoneInfogaRequest(BaseModel):
+    phone: str = Field(..., min_length=7, max_length=32)
+    use_ovh: bool = True
+
+
+@app.get("/api/tools/phoneinfoga/meta")
+async def api_phoneinfoga_meta() -> Dict[str, Any]:
+    return phoneinfoga_tool.get_meta()
+
+
+@app.post("/api/tools/phoneinfoga/scan")
+async def api_phoneinfoga_scan(req: PhoneInfogaRequest) -> Dict[str, Any]:
+    try:
+        data = await phoneinfoga_tool.run_scan(phone=req.phone, use_ovh=req.use_ovh)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": bool(data.get("ok")), "module": "phoneinfoga", "target": data.get("number") or req.phone, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

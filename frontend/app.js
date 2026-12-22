@@ -1885,6 +1885,7 @@
     wmn: 'WhatsMyName',
     sylva: 'Sylva',
     sylva_phone: 'Phone',
+    phoneinfoga: 'PhoneInfoga',
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
     theharvester: 'theHarvester',
@@ -2277,6 +2278,20 @@
           'SpiderDAL Assets',
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      } else if (tool === 'phoneinfoga') {
+        const loc = d.local || {};
+        const ovh = d.ovh || {};
+        const dorks = d.dorks || {};
+        const dorkHtml = Object.entries(dorks).map(([grp, links]) => `
+          <div class="mt-sm">
+            <div class="meta-tag" style="font-weight:600;color:var(--ink);margin-bottom:4px;">${esc(grp)} (${links.length})</div>
+            <div class="chip-list">${links.slice(0, 10).map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</div>
+          </div>`).join('');
+        addPipeIntelCard(
+          `PhoneInfoga · ${d.number || ''}`,
+          `${chainTag}<span class="meta-tag">${d.dorks_count ?? 0} dorks</span>`,
+          `${kvGrid(loc)}${Object.keys(ovh).length ? `<div class="mt-sm">${kvGrid(ovh)}</div>` : ''}${dorkHtml}`
         );
       } else if (tool === 'location') {
         const links = [

@@ -29,6 +29,7 @@ from tools import (
     fierce_tool,
     gdns_tool,
     maryam_tool,
+    phoneinfoga_tool,
     sherlock_tool,
     sylva_tool,
     wmn_tool,
@@ -409,6 +410,15 @@ async def stream_unified_pipeline(
             graph.add_edge(graph.root_id, lnid, "country")
         yield _sse("tool_data", {"tool": "sylva_phone", "data": res})
         yield _sse("stage", {"tool": "sylva_phone", "state": "done", "count": 1 if res.get("valid") else 0})
+        yield _sse("stage", {"tool": "phoneinfoga", "state": "running"})
+        try:
+            pi = await phoneinfoga_tool.run_scan(q, use_ovh=True, timeout_s=20)
+            summary["assets"] += pi.get("dorks_count", 0)
+            yield _sse("tool_data", {"tool": "phoneinfoga", "data": pi})
+            yield _sse("stage", {"tool": "phoneinfoga", "state": "done" if pi.get("ok") else "error", "count": pi.get("dorks_count", 0)})
+        except Exception as exc:
+            yield _sse("tool_data", {"tool": "phoneinfoga", "data": {"error": str(exc), "local": {}, "dorks": {}}})
+            yield _sse("stage", {"tool": "phoneinfoga", "state": "error", "count": 0})
         if "maryam" in active:
             yield _sse("stage", {"tool": "maryam", "state": "running"})
             mr = await maryam_tool.run_search(q, engines=["duckduckgo", "reddit"], limit=5)

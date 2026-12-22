@@ -78,5 +78,10 @@
     "url": "https://github.com/hrbrmstr/gdns.git",
     "commit": "295f5d686a820a36438c62cdd4a86ac40a4c8f63",
     "branch": "master"
+  },
+  "phoneinfoga": {
+    "url": "https://github.com/sundowndev/phoneinfoga.git",
+    "commit": "55807b05b753dab7bc6fe67403ca385668dda179",
+    "branch": "master"
   }
 }
