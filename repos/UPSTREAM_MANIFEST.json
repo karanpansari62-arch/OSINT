@@ -23,5 +23,10 @@
     "url": "https://github.com/reacherhq/check-if-email-exists.git",
     "commit": "f971568195740bf97f44658aa55384f4aff99ad3",
     "branch": "master"
+  },
+  "disposable-email-domains": {
+    "url": "https://github.com/disposable-email-domains/disposable-email-domains.git",
+    "commit": "c08bf2d289b45ef756e28f47f25d0b4ebc0dffe4",
+    "branch": "main"
   }
 }

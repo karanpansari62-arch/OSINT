@@ -1596,7 +1596,19 @@
     try {
       const r = await fetch('/api/tools/email-verify/meta');
       const m = await r.json();
-      $('#evMeta').textContent = `roles:${m.roles_count} · b2c:${m.b2c_count}`;
+      $('#evMeta').textContent = `roles:${m.roles_count} · b2c:${m.b2c_count} · disp:${m.disposable_count}`;
+      if ($('#evBlockCount')) $('#evBlockCount').textContent = `${m.disposable_count} disposable domains`;
+    } catch { /* ignore */ }
+  }
+
+  async function searchDisposableList(q = '') {
+    try {
+      const r = await fetch(`/api/tools/disposable/search?query=${encodeURIComponent(q)}&limit=150`);
+      const d = await r.json();
+      $('#evBlockCount').textContent = `${d.items.length} / ${d.total} domains`;
+      $('#evOutput').innerHTML = `<div class="sheet"><div class="chip-list">${
+        d.items.map((dom) => `<span class="chip">${esc(dom)}</span>`).join('') || '<span class="muted">No match</span>'
+      }</div></div>`;
     } catch { /* ignore */ }
   }
 
@@ -1604,11 +1616,40 @@
     t.addEventListener('click', () => {
       $$('#evTabs .utab').forEach((x) => x.classList.remove('active'));
       t.classList.add('active');
-      const isBulk = t.dataset.ev === 'bulk';
-      $('#evSinglePane').classList.toggle('hidden', isBulk);
-      $('#evBulkPane').classList.toggle('hidden', !isBulk);
+      const mode = t.dataset.ev;
+      $('#evSinglePane').classList.toggle('hidden', mode !== 'single');
+      $('#evBulkPane').classList.toggle('hidden', mode !== 'bulk');
+      $('#evBlockPane').classList.toggle('hidden', mode !== 'blocklist');
+      if (mode === 'blocklist') searchDisposableList($('#evBlockInput').value.trim());
     });
   });
+
+  if ($('#btnCheckBlock')) {
+    $('#btnCheckBlock').addEventListener('click', async () => {
+      const q = $('#evBlockInput').value.trim();
+      if (!q) return searchDisposableList('');
+      const [cr, sr] = await Promise.all([
+        fetch(`/api/tools/disposable/check?query=${encodeURIComponent(q)}`).then((x) => x.json()),
+        fetch(`/api/tools/disposable/search?query=${encodeURIComponent(q)}&limit=120`).then((x) => x.json()),
+      ]);
+      $('#evBlockCount').textContent = `${sr.items.length} / ${sr.total} matches`;
+      $('#evOutput').innerHTML = `
+        <div class="sheet">
+          <div class="sheet-head">
+            <h2>${esc(cr.domain || q)}</h2>
+            ${cr.is_disposable ? '<span class="pill pill-red">DISPOSABLE / TEMP</span>' : '<span class="pill pill-green">NOT BLOCKED</span>'}
+          </div>
+          ${kvGrid({ domain: cr.domain, disposable: cr.is_disposable ? 'YES' : 'NO', matched_rule: cr.matched_domain || '—' })}
+        </div>
+        ${sr.items.length ? `<div class="sheet"><div class="chip-list">${sr.items.map((dom) => `<span class="chip">${esc(dom)}</span>`).join('')}</div></div>` : ''}`;
+    });
+    let blockTimer = null;
+    $('#evBlockInput').addEventListener('input', () => {
+      clearTimeout(blockTimer);
+      blockTimer = setTimeout(() => searchDisposableList($('#evBlockInput').value.trim()), 200);
+    });
+    $('#evBlockInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnCheckBlock').click(); });
+  }
 
   function evBadge(status) {
     if (status === 'safe') return '<span class="pill pill-green">SAFE</span>';
@@ -2086,12 +2127,13 @@
       } else if (tool === 'sylva') {
         const sum = d.summary || {};
         const gh = d.github || {};
-        const emails = (sum.emails_found || []).map((em) => `<span class="id-token">${esc(em)} <button class="copy-btn" onclick="window._pivotAll('${esc(em)}')">Pivot→</button></span>`).join('');
+        const dispSet = new Set(sum.disposable_emails || []);
+        const emails = (sum.emails_found || []).map((em) => `<span class="id-token">${esc(em)}${dispSet.has(em) ? ' <span class="pill pill-red">TEMP</span>' : ''} <button class="copy-btn" onclick="window._pivotAll('${esc(em)}')">Pivot→</button></span>`).join('');
         const handles = (sum.handles_found || []).map((h) => `<span class="id-token">@${esc(h)} <button class="copy-btn" onclick="window._pivotAll('${esc(h)}')">Pivot→</button></span>`).join('');
         const blogBtn = (gh.profile && gh.profile.blog) ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotAll('${esc(gh.profile.blog)}')">Spider Blog →</button>` : '';
         addPipeIntelCard(
           'Sylva Identity',
-          `<span class="meta-tag">${(sum.emails_found || []).length} emails</span>${blogBtn}`,
+          `<span class="meta-tag">${(sum.emails_found || []).length} emails</span>${dispSet.size ? `<span class="pill pill-red">${dispSet.size} TEMP</span>` : ''}${blogBtn}`,
           `${kvGrid({ repos: sum.github_repos, commits: sum.commit_identities, pgp: sum.pgp_hits, reddit: sum.reddit_found ? 'YES' : 'NO' })}${emails ? `<div class="chip-list mt-sm">${emails}</div>` : ''}${handles ? `<div class="chip-list mt-sm">${handles}</div>` : ''}`
         );
       } else if (tool === 'sylva_phone') {

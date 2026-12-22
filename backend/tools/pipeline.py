@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
+from tools import disposable_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -109,8 +109,10 @@ async def stream_unified_pipeline(
         if not low or not EMAIL_RE.fullmatch(low):
             return
         discovered_emails.add(low)
-        nid = graph.add_node(f"email:{low}", low, "email", src, pivot=low)
-        graph.add_edge(parent_id, nid, edge_label)
+        is_temp = disposable_tool.index.is_disposable(low)
+        label = f"{low} [TEMP]" if is_temp else low
+        nid = graph.add_node(f"email:{low}", label, "email", src, pivot=low)
+        graph.add_edge(parent_id, nid, "disposable_email" if is_temp else edge_label)
 
     def register_domain(dom: str, src: str, parent_id: str, edge_label: str) -> None:
         d = dom.strip()
@@ -376,12 +378,15 @@ async def stream_unified_pipeline(
             yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
 
     summary["emails"] = len(discovered_emails)
+    disposable_found = sorted(e for e in discovered_emails if disposable_tool.index.is_disposable(e))
+    summary["disposable_emails"] = len(disposable_found)
     yield _sse(
         "done",
         {
             "summary": summary,
             "graph": graph.to_dict(),
             "discovered_emails": sorted(discovered_emails),
+            "disposable_emails": disposable_found,
             "discovered_domains": sorted(discovered_domains),
         },
     )

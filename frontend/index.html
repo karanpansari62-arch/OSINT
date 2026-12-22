@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=unified1" />
+  <link rel="stylesheet" href="/static/styles.css?v=disp1" />
 </head>
 <body>
   <div class="app-shell">
@@ -475,6 +475,7 @@
           <div class="underline-tabs" id="evTabs">
             <button class="utab active" data-ev="single">Single</button>
             <button class="utab" data-ev="bulk">Bulk</button>
+            <button class="utab" data-ev="blocklist">Blocklist</button>
           </div>
 
           <div id="evSinglePane" class="mt-md">
@@ -501,6 +502,16 @@
             <textarea id="evBulkInput" class="input textarea" rows="5" placeholder="one@example.com&#10;two@gmail.com"></textarea>
             <div class="toolbar-row" style="justify-content:flex-end;">
               <button id="btnRunEvBulk" class="btn btn-primary">Run Bulk</button>
+            </div>
+          </div>
+
+          <div id="evBlockPane" class="mt-md hidden">
+            <div class="dispatch-row dispatch-row-2">
+              <input id="evBlockInput" class="input input-lg" type="text" placeholder="Search or check domain (e.g. mailinator.com, sub.tempmail.com)" />
+              <button id="btnCheckBlock" class="btn btn-primary btn-lg">Check</button>
+            </div>
+            <div class="toolbar-row">
+              <span class="meta-tag" id="evBlockCount">—</span>
             </div>
           </div>
         </div>
@@ -558,6 +569,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=unified1"></script>
+  <script src="/static/app.js?v=disp1"></script>
 </body>
 </html>

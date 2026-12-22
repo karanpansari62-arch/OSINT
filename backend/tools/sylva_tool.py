@@ -21,6 +21,8 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
+from tools import disposable_tool
+
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 SYLVA_DATA = ROOT_DIR / "repos" / "sylva" / "src" / "sylva" / "data"
 PGP_JSON = SYLVA_DATA / "pgp.json"
@@ -511,6 +513,7 @@ async def run_branch(query: str, depth: int = 2, settings: Optional[Dict[str, st
         "branched_pgp": branched_pgp,
         "summary": {
             "emails_found": sorted(emails),
+            "disposable_emails": sorted(e for e in emails if disposable_tool.index.is_disposable(e)),
             "handles_found": sorted(handles),
             "github_repos": len(gh.get("repos", [])) if isinstance(gh, dict) else 0,
             "commit_identities": len(gh.get("commit_identities", [])) if isinstance(gh, dict) else 0,

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
+from tools import disposable_tool, email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -156,6 +156,24 @@ class BulkEmailVerifyRequest(BaseModel):
     emails: list[str]
     check_smtp: bool = False
     check_gravatar: bool = False
+
+
+@app.get("/api/tools/disposable/stats")
+async def api_disposable_stats() -> Dict[str, Any]:
+    return disposable_tool.index.stats()
+
+
+@app.get("/api/tools/disposable/check")
+async def api_disposable_check(query: str = Query(..., min_length=1, max_length=254)) -> Dict[str, Any]:
+    return disposable_tool.index.check(query)
+
+
+@app.get("/api/tools/disposable/search")
+async def api_disposable_search(
+    query: str = Query(""),
+    limit: int = Query(100, ge=1, le=500),
+) -> Dict[str, Any]:
+    return disposable_tool.index.search(query=query, limit=limit)
 
 
 @app.get("/api/tools/email-verify/meta")

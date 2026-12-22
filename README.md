@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, and `repos/check-if-email-exists` (modular plugins inside one cyber workbench).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, and `repos/disposable-email-domains` (interconnected inside one modular cyber workbench).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -15,7 +15,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 7. **Sherlock (`recon` plugin)** — Live async SSE username scanner using `repos/sherlock/sherlock_project/resources/data.json` with NSFW toggle, site limit, live filters, Save & JSON export.
 8. **Sylva (`recon` plugin)** — Identity discovery & branching using `repos/sylva/src/sylva/data/{pgp.json,site_patterns.json}`: Branch (depth 1/2), GitHub (profile/repos/commit leaks/GPG), Reddit (profile/subreddits/comments), PGP keyservers (GitHub/GitLab/OpenPGP.org), Phone (`phonenumbers` + optional Veriphone), Domain (`tldextract`), Site Pattern cross-link scraper & masked optional API keys.
 9. **WhatsMyName (`recon` plugin)** — Live async SSE username scanner & searchable site directory using `repos/WhatsMyName/wmn-data.json` (**691** sites across **21** categories) with NSFW toggle, category filter, Save & JSON export.
-10. **Email Check (`recon` plugin — Reacher `check-if-email-exists`)** — Uses `repos/check-if-email-exists/core/src/misc/{roles.txt,b2c.txt}` with auto-detection for Reacher Docker backend (`:8080`), local CLI binary, or built-in live Python engine (syntax, typo suggestion, DNS MX, disposable, role, B2C, Gravatar, optional SMTP RCPT TO + catch-all, Single & Bulk modes).
+10. **Email Check (`recon` plugin — Reacher `check-if-email-exists`)** — Uses `repos/check-if-email-exists/core/src/misc/{roles.txt,b2c.txt}` + `repos/disposable-email-domains/disposable_email_blocklist.conf` (**11,752** disposable domains with subdomain matching) across Email Check, Sylva, and the Unified Pipeline. Includes Single, Bulk, and searchable Blocklist tabs.
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

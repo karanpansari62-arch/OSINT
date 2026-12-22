@@ -23,6 +23,8 @@ from typing import Any, Dict, List, Optional, Set
 
 import httpx
 
+from tools import disposable_tool
+
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 REACHER_DIR = ROOT_DIR / "repos" / "check-if-email-exists"
 ROLES_PATH = REACHER_DIR / "core" / "src" / "misc" / "roles.txt"
@@ -50,17 +52,6 @@ DOMAIN_TYPOS = {
     "protonmial.com": "protonmail.com",
 }
 
-DISPOSABLE_DOMAINS: Set[str] = {
-    "mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com",
-    "temp-mail.org", "throwawaymail.com", "yopmail.com", "trashmail.com",
-    "getnada.com", "sharklasers.com", "dispostable.com", "maildrop.cc",
-    "fakeinbox.com", "mintemail.com", "mohmal.com", "emailondeck.com",
-    "burnermail.io", "mailsac.com", "inboxkitten.com", "spamgourmet.com",
-    "10mail.org", "tempail.com", "tmpmail.net", "tmpmail.org", "mailnesia.com",
-    "discard.email", "getairmail.com", "mytemp.email", "harakirimail.com",
-}
-
-
 def _load_lines(path: Path) -> Set[str]:
     if not path.exists():
         return set()
@@ -81,6 +72,7 @@ def get_meta() -> Dict[str, Any]:
         "repo_present": REACHER_DIR.exists(),
         "roles_count": len(ROLES_SET),
         "b2c_count": len(B2C_SET),
+        "disposable_count": len(disposable_tool.index.domains),
         "cli_binary": cli_bin,
         "docker_available": bool(shutil.which("docker")),
         "default_backend_url": DEFAULT_REACHER_URL,
@@ -252,7 +244,8 @@ async def verify_email(
 
     username, domain = target.split("@", 1)
     suggestion = f"{username}@{DOMAIN_TYPOS[domain]}" if domain in DOMAIN_TYPOS else None
-    is_disposable = domain in DISPOSABLE_DOMAINS
+    disp_match = disposable_tool.index.match(domain)
+    is_disposable = disp_match is not None
     is_role = username in ROLES_SET
     is_b2c = domain in B2C_SET
 
@@ -297,6 +290,7 @@ async def verify_email(
         "smtp": smtp_res,
         "misc": {
             "is_disposable": is_disposable,
+            "disposable_match": disp_match,
             "is_role_account": is_role,
             "is_b2c": is_b2c,
             "gravatar_url": gravatar_url,
