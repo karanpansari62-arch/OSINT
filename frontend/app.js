@@ -28,6 +28,7 @@
     aquatone: 'Aquatone',
     xray: 'XRay',
     dnsrecon: 'DNSRecon',
+    fierce: 'Fierce',
     recon_ng: 'Recon-ng',
     session: 'Session',
     dossiers: 'Saved',
@@ -81,6 +82,7 @@
     if (view === 'aquatone') loadAqMeta();
     if (view === 'xray') loadXrayMeta();
     if (view === 'dnsrecon') loadDrMeta();
+    if (view === 'fierce') loadFiMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -1121,6 +1123,11 @@
       const dd = (d.data && d.data.data) || d.data || {};
       $('#drInput').value = d.target || '';
       renderDrResult(dd);
+    } else if (d.module === 'fierce') {
+      switchView('fierce');
+      const fd = (d.data && d.data.data) || d.data || {};
+      $('#fiInput').value = d.target || '';
+      renderFiResult(fd);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1799,6 +1806,7 @@
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
     dnsrecon: 'DNSRecon',
+    fierce: 'Fierce',
     xray: 'XRay',
     aquatone: 'Aquatone',
   };
@@ -2180,6 +2188,16 @@
           'DNSRecon Records',
           `${chainTag}<span class="meta-tag">${d.total_records ?? 0} records · ${d.unique_hosts ?? 0} hosts</span>`,
           tags ? `<div class="chip-list">${tags}</div>` : '<div class="muted">No DNS records returned</div>'
+        );
+      } else if (tool === 'fierce') {
+        const found = d.found || [];
+        const nearby = d.nearby || [];
+        addPipeIntelCard(
+          'Fierce DNS',
+          `${chainTag}<span class="meta-tag">${found.length} found · ${nearby.length} nearby</span>`,
+          found.length || nearby.length
+            ? `<div class="chip-list">${found.slice(0, 14).map((f) => `<span class="chip" title="${esc(f.ip)}">${esc(f.host)}</span>`).join('')}</div>`
+            : `<div class="muted">${esc(d.zone_transfer || 'No extra subdomains found')}</div>`
         );
       } else if (tool === 'xray') {
         const hosts = d.hosts || [];
@@ -2791,6 +2809,147 @@
           label: h,
           type: 'domain',
           source: 'dnsrecon',
+          url: `https://${h}`,
+        })),
+      },
+    };
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  // --- Fierce Domain Scanner Plugin Tool (`repos/fierce-domain-scanner` + `/usr/bin/fierce`) ---
+  let fiLastData = null;
+
+  async function loadFiMeta() {
+    try {
+      const r = await fetch('/api/tools/fierce/meta');
+      const m = await r.json();
+      $('#fiMeta').textContent = `${m.cli_ready ? 'cli OK' : 'no cli'} · ${m.hosts_count} hosts`;
+    } catch { /* ignore */ }
+  }
+
+  function renderFiResult(data) {
+    fiLastData = data || {};
+    const found = fiLastData.found || [];
+    const nearby = fiLastData.nearby || [];
+    const ns = fiLastData.nameservers || [];
+    const hosts = fiLastData.hosts || [];
+    $('#fiStats').classList.remove('hidden');
+    $('#fiStatFound').textContent = found.length;
+    $('#fiStatNearby').textContent = nearby.length;
+    $('#fiStatNs').textContent = ns.length;
+    $('#fiStatZone').textContent = fiLastData.zone_transfer ? (fiLastData.zone_transfer.toLowerCase().includes('fail') ? 'closed' : 'OPEN') : '—';
+
+    $('#btnFiToDr').classList.toggle('hidden', !fiLastData.domain);
+    $('#btnFiToXray').classList.toggle('hidden', !fiLastData.domain);
+    $('#btnFiToAq').classList.toggle('hidden', !hosts.length);
+    $('#btnFiToRn').classList.toggle('hidden', !hosts.length);
+
+    const metaParts = [];
+    if (ns.length) metaParts.push({ k: 'Nameservers', v: ns.join(', ') });
+    if (fiLastData.soa) metaParts.push({ k: 'SOA', v: fiLastData.soa });
+    if (fiLastData.zone_transfer) metaParts.push({ k: 'Zone Transfer', v: fiLastData.zone_transfer });
+    if (fiLastData.wildcard) metaParts.push({ k: 'Wildcard', v: fiLastData.wildcard });
+    if (metaParts.length) {
+      $('#fiMetaCard').classList.remove('hidden');
+      $('#fiMetaCard').innerHTML = `<div class="kv-grid">${metaParts.map((m) => `<div class="kv-row"><span class="kv-key">${esc(m.k)}</span><span class="kv-val mono">${esc(m.v)}</span></div>`).join('')}</div>`;
+    } else {
+      $('#fiMetaCard').classList.add('hidden');
+    }
+
+    const rows = [
+      ...found.map((f) => ({ kind: 'Found', host: f.host, ip: f.ip })),
+      ...nearby.map((n) => ({ kind: 'Nearby', host: n.host, ip: n.ip })),
+    ];
+    $('#fiOutput').classList.toggle('hidden', !rows.length);
+    $('#fiTbody').innerHTML = rows.map((r) => `
+      <tr>
+        <td><span class="chip">${esc(r.kind)}</span></td>
+        <td class="mono"><a href="https://${esc(r.host)}" target="_blank">${esc(r.host)}</a></td>
+        <td class="mono">${esc(r.ip || '—')}</td>
+        <td><button class="btn btn-xs btn-ghost" onclick="window._xrayPivotAq('${esc(r.host)}')">→ Aq</button></td>
+      </tr>`).join('');
+
+    if (!rows.length && (fiLastData.error || fiLastData.raw)) {
+      $('#fiRaw').classList.remove('hidden');
+      $('#fiRaw').innerHTML = `<pre>${esc(fiLastData.error || fiLastData.raw)}</pre>`;
+    } else {
+      $('#fiRaw').classList.add('hidden');
+    }
+  }
+
+  $('#btnRunFi').addEventListener('click', async () => {
+    const domain = $('#fiInput').value.trim();
+    if (!domain) return toast('DOMAIN REQUIRED');
+    const btn = $('#btnRunFi');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const payload = {
+        domain,
+        limit: parseInt($('#fiLimit').value, 10) || 200,
+        traverse: parseInt($('#fiTraverse').value, 10) || 0,
+        wide: $('#fiWide').checked,
+        tcp: $('#fiTcp').checked,
+        dns_servers: $('#fiDns').value.trim(),
+      };
+      const r = await fetch('/api/tools/fierce/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'FIERCE ERROR');
+      renderFiResult(res.data || {});
+      state.lastModule = 'fierce';
+      state.lastResult = res;
+      toast(`FIERCE · ${((res.data || {}).found || []).length} FOUND`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnFiToDr').addEventListener('click', () => {
+    const d = (fiLastData && fiLastData.domain) || $('#fiInput').value.trim();
+    if (!d) return;
+    switchView('dnsrecon');
+    $('#drInput').value = d;
+    toast(`LOADED ${d} IN DNSRECON`);
+  });
+
+  $('#btnFiToXray').addEventListener('click', () => {
+    const d = (fiLastData && fiLastData.domain) || $('#fiInput').value.trim();
+    if (!d) return;
+    switchView('xray');
+    $('#xrayInput').value = d;
+    toast(`LOADED ${d} IN XRAY`);
+  });
+
+  $('#btnFiToAq').addEventListener('click', () => {
+    const hosts = ((fiLastData && fiLastData.hosts) || []).slice(0, 15);
+    if (!hosts.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = hosts.join('\n');
+    toast(`LOADED ${hosts.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnFiToRn').addEventListener('click', async () => {
+    const hosts = (fiLastData && fiLastData.hosts) || [];
+    if (!hosts.length) return;
+    const payload = {
+      query: (fiLastData && fiLastData.domain) || $('#fiInput').value.trim(),
+      profiles: [],
+      graph: {
+        nodes: hosts.map((h) => ({
+          id: `domain:${h}`,
+          label: h,
+          type: 'domain',
+          source: 'fierce',
           url: `https://${h}`,
         })),
       },

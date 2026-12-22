@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=dnsr1" />
+  <link rel="stylesheet" href="/static/styles.css?v=fierce1" />
 </head>
 <body>
   <div class="app-shell">
@@ -91,6 +91,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
             <label class="toggle-chip active"><input type="checkbox" value="dnsrecon" checked /> DNSRecon</label>
+            <label class="toggle-chip active"><input type="checkbox" value="fierce" checked /> Fierce</label>
             <label class="toggle-chip active"><input type="checkbox" value="xray" checked /> XRay</label>
             <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
             <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
@@ -699,6 +700,58 @@
         <div id="drRaw" class="sheet hidden"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: FIERCE -->
+      <section class="view" id="view-fierce">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="fiInput" class="input input-lg" type="text" placeholder="example.com" autocomplete="off" />
+            <button id="btnRunFi" class="btn btn-primary btn-lg">Run</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <input id="fiLimit" class="input input-sm" type="number" min="1" max="2000" value="200" style="width:78px;padding:5px 8px;" title="hosts.txt limit" />
+              <input id="fiTraverse" class="input input-sm" type="number" min="0" max="20" value="0" style="width:70px;padding:5px 8px;" title="IP traverse (±)" placeholder="±IP" />
+              <input id="fiDns" class="input input-sm" type="text" placeholder="DNS (optional)" style="width:130px;padding:5px 8px;" />
+              <label class="checkbox-inline"><input type="checkbox" id="fiWide" /> Wide /24</label>
+              <label class="checkbox-inline"><input type="checkbox" id="fiTcp" /> TCP</label>
+              <span class="meta-tag" id="fiMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnFiToDr">→ DNSRecon</button>
+              <button class="btn btn-xs btn-ghost hidden" id="btnFiToXray">→ XRay</button>
+              <button class="btn btn-xs btn-ghost hidden" id="btnFiToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnFiToRn">Sync → Recon-ng</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="fiStats">
+          <div class="kpi-cell"><div class="kpi-label">Found</div><div class="kpi-value" id="fiStatFound" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Nearby</div><div class="kpi-value" id="fiStatNearby">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">NS</div><div class="kpi-value" id="fiStatNs">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Zone</div><div class="kpi-value" id="fiStatZone" style="color:var(--accent);">—</div></div>
+        </div>
+
+        <div id="fiMetaCard" class="sheet hidden"></div>
+
+        <div id="fiOutput" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th>Host</th>
+                  <th>IP</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="fiTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="fiRaw" class="sheet hidden"></div>
+      </section>
+
       <!-- BUILT-IN TOOL: RECON-NG -->
       <section class="view" id="view-recon_ng">
         <div class="dispatch-box">
@@ -794,6 +847,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=dnsr1"></script>
+  <script src="/static/app.js?v=fierce1"></script>
 </body>
 </html>

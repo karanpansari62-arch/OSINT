@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -88,7 +88,7 @@ async def stream_unified_pipeline(
     q = query.strip()
     qtype = detect_target_type(q)
     active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "dnsrecon", "xray", "aquatone"
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "dnsrecon", "fierce", "xray", "aquatone"
     }
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
@@ -208,6 +208,20 @@ async def stream_unified_pipeline(
             except Exception as exc:
                 yield _sse("tool_data", {"tool": "dnsrecon", "data": {"error": str(exc), "records": []}})
                 yield _sse("stage", {"tool": "dnsrecon", "state": "error", "count": 0})
+        fierce_hosts: List[str] = []
+        if "fierce" in active:
+            yield _sse("stage", {"tool": "fierce", "state": "running"})
+            try:
+                fr = await fierce_tool.run_scan(domain=q, limit=120, traverse=0, timeout_s=45)
+                for h in (fr.get("hosts") or []):
+                    fierce_hosts.append(h)
+                    register_domain(h, "fierce", graph.root_id, "fierce_dns")
+                summary["assets"] += len(fr.get("found") or [])
+                yield _sse("tool_data", {"tool": "fierce", "data": fr})
+                yield _sse("stage", {"tool": "fierce", "state": "done" if fr.get("ok") else "error", "count": len(fr.get("found") or [])})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "fierce", "data": {"error": str(exc), "found": [], "hosts": []}})
+                yield _sse("stage", {"tool": "fierce", "state": "error", "count": 0})
         xray_hosts: List[str] = []
         if "xray" in active:
             yield _sse("stage", {"tool": "xray", "state": "running"})
@@ -227,7 +241,7 @@ async def stream_unified_pipeline(
         if "aquatone" in active:
             yield _sse("stage", {"tool": "aquatone", "state": "running"})
             aq_targets = [q]
-            for xh in (xray_hosts + dns_hosts):
+            for xh in (xray_hosts + dns_hosts + fierce_hosts):
                 if xh not in aq_targets and len(aq_targets) < 4:
                     aq_targets.append(xh)
             aq = await aquatone_tool.scan_targets(aq_targets, ports_preset="small", take_screenshots=True)

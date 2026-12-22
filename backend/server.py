@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -362,6 +362,38 @@ async def api_dnsrecon_scan(req: DnsreconScanRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": bool(data.get("ok")), "module": "dnsrecon", "target": data.get("target") or req.domain or req.ip_range, "data": data}
+
+
+class FierceScanRequest(BaseModel):
+    domain: str = Field(..., min_length=1, max_length=255)
+    limit: int = Field(default=200, ge=1, le=2000)
+    traverse: int = Field(default=0, ge=0, le=20)
+    wide: bool = False
+    tcp: bool = False
+    delay: float = Field(default=0.0, ge=0.0, le=5.0)
+    dns_servers: str = ""
+
+
+@app.get("/api/tools/fierce/meta")
+async def api_fierce_meta() -> Dict[str, Any]:
+    return fierce_tool.get_meta()
+
+
+@app.post("/api/tools/fierce/scan")
+async def api_fierce_scan(req: FierceScanRequest) -> Dict[str, Any]:
+    try:
+        data = await fierce_tool.run_scan(
+            domain=req.domain,
+            limit=req.limit,
+            traverse=req.traverse,
+            wide=req.wide,
+            tcp=req.tcp,
+            delay=req.delay,
+            dns_servers=req.dns_servers,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": bool(data.get("ok")), "module": "fierce", "target": data.get("domain") or req.domain, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

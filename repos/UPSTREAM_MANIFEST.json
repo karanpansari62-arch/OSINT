@@ -53,5 +53,10 @@
     "url": "https://github.com/darkoperator/dnsrecon.git",
     "commit": "992de40902040db73e4a17bf0a26b2583a52f591",
     "branch": "master"
+  },
+  "fierce-domain-scanner": {
+    "url": "https://github.com/davidpepper/fierce-domain-scanner.git",
+    "commit": "dc6bc11e411be754edf389a212ebd749fc60b70a",
+    "branch": "master"
   }
 }
