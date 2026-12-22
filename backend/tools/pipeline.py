@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import aquatone_tool, disposable_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
+from tools import aquatone_tool, disposable_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -88,7 +88,7 @@ async def stream_unified_pipeline(
     q = query.strip()
     qtype = detect_target_type(q)
     active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "aquatone"
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "xray", "aquatone"
     }
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
@@ -194,9 +194,29 @@ async def stream_unified_pipeline(
             summary["assets"] += len(sites) + len(pkgs)
             yield _sse("tool_data", {"tool": "spiderdal", "data": dal})
             yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+        xray_hosts: List[str] = []
+        if "xray" in active:
+            yield _sse("stage", {"tool": "xray", "state": "running"})
+            try:
+                xr = await xray_tool.scan_domain(q, wordlist="top1mil-5000", limit=150, concurrency=30, use_crtsh=True, grab_banners=True)
+                for h in (xr.get("hosts") or []):
+                    hn = h.get("host", "")
+                    if hn:
+                        xray_hosts.append(hn)
+                        register_domain(hn, "xray", graph.root_id, h.get("source") or "subdomain")
+                summary["assets"] += len(xray_hosts)
+                yield _sse("tool_data", {"tool": "xray", "data": xr})
+                yield _sse("stage", {"tool": "xray", "state": "done", "count": len(xray_hosts)})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "xray", "data": {"error": str(exc), "hosts": []}})
+                yield _sse("stage", {"tool": "xray", "state": "error", "count": 0})
         if "aquatone" in active:
             yield _sse("stage", {"tool": "aquatone", "state": "running"})
-            aq = await aquatone_tool.scan_targets([q], ports_preset="small", take_screenshots=True)
+            aq_targets = [q]
+            for xh in xray_hosts:
+                if xh not in aq_targets and len(aq_targets) < 4:
+                    aq_targets.append(xh)
+            aq = await aquatone_tool.scan_targets(aq_targets, ports_preset="small", take_screenshots=True)
             summary["assets"] += aq.get("live_pages", 0)
             yield _sse("tool_data", {"tool": "aquatone", "data": aq})
             yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq.get("live_pages", 0)})

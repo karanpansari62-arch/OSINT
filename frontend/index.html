@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=recon1" />
+  <link rel="stylesheet" href="/static/styles.css?v=xray1" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +90,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="wmn" checked /> WhatsMyName</label>
             <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
+            <label class="toggle-chip active"><input type="checkbox" value="xray" checked /> XRay</label>
             <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
             <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
           </div>
@@ -551,6 +552,75 @@
         <div id="aqOutput" class="aq-grid"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: XRAY -->
+      <section class="view" id="view-xray">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="xrayInput" class="input input-lg" type="text" placeholder="example.com" autocomplete="off" />
+            <button id="btnRunXray" class="btn btn-primary btn-lg">Run</button>
+            <button id="btnStopXray" class="btn btn-ghost btn-lg hidden">Stop</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="xrayWordlist" class="select select-sm">
+                <option value="top1mil-5000" selected>top1mil-5000 (5k)</option>
+                <option value="top1mil-20000">top1mil-20000 (20k)</option>
+                <option value="top1mil">top1mil (114k)</option>
+                <option value="default">default (129k)</option>
+                <option value="all">all (220k)</option>
+              </select>
+              <input id="xrayLimit" class="input input-sm" type="number" min="1" max="5000" value="250" style="width:82px;padding:5px 8px;" title="Wordlist limit" />
+              <label class="checkbox-inline"><input type="checkbox" id="xrayCrtsh" checked /> crt.sh</label>
+              <label class="checkbox-inline"><input type="checkbox" id="xrayBanners" checked /> Banners</label>
+              <button class="btn btn-xs btn-ghost" id="btnXrayKeys">Keys</button>
+              <span class="meta-tag" id="xrayMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnXrayToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnXrayToRn">Sync → Recon-ng</button>
+            </div>
+          </div>
+          <div id="xrayKeysBar" class="toolbar-row hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--rule);">
+            <div class="checks" style="flex:1;">
+              <input id="xrayShodanKey" class="input input-sm" type="password" placeholder="Shodan API key" autocomplete="off" style="min-width:190px;padding:5px 8px;" />
+              <input id="xrayViewDnsKey" class="input input-sm" type="password" placeholder="ViewDNS API key" autocomplete="off" style="min-width:190px;padding:5px 8px;" />
+              <button id="btnXraySaveKeys" class="btn btn-xs btn-primary">Save</button>
+            </div>
+            <span class="meta-tag" id="xrayKeyStatus">—</span>
+          </div>
+          <div id="xrayProgWrap" class="hidden" style="margin-top:10px;">
+            <div class="progress-track"><div class="progress-fill" id="xrayProgBar" style="width:0%"></div></div>
+            <div class="meta-tag" id="xrayProgText" style="margin-top:5px;">0 / 0</div>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="xrayStats">
+          <div class="kpi-cell"><div class="kpi-label">Subdomains</div><div class="kpi-value" id="xrayStatHosts">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Unique IPs</div><div class="kpi-value" id="xrayStatIps">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Ports</div><div class="kpi-value" id="xrayStatPorts" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Banners</div><div class="kpi-value" id="xrayStatBanners" style="color:var(--accent);">0</div></div>
+        </div>
+
+        <div id="xrayOutput" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Host</th>
+                  <th>IP(s)</th>
+                  <th>Src</th>
+                  <th>Ports</th>
+                  <th>Banners / TLS</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="xrayTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="xrayHistory" class="sheet hidden"></div>
+      </section>
+
       <!-- BUILT-IN TOOL: RECON-NG -->
       <section class="view" id="view-recon_ng">
         <div class="dispatch-box">
@@ -646,6 +716,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=recon1"></script>
+  <script src="/static/app.js?v=xray1"></script>
 </body>
 </html>

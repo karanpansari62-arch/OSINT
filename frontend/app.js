@@ -26,6 +26,7 @@
     wmn: 'WhatsMyName',
     email_verify: 'Email Check',
     aquatone: 'Aquatone',
+    xray: 'XRay',
     recon_ng: 'Recon-ng',
     session: 'Session',
     dossiers: 'Saved',
@@ -77,6 +78,7 @@
     if (view === 'wmn') loadWmnStats();
     if (view === 'email_verify') loadEvMeta();
     if (view === 'aquatone') loadAqMeta();
+    if (view === 'xray') loadXrayMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -1107,6 +1109,11 @@
     } else if (d.module === 'aquatone') {
       switchView('aquatone');
       renderAqPages((d.data && d.data.data) || d.data || {});
+    } else if (d.module === 'xray') {
+      switchView('xray');
+      const xd = (d.data && d.data.data) || d.data || {};
+      $('#xrayInput').value = d.target || '';
+      renderXrayHosts(xd.hosts || [], xd.summary || {}, xd.viewdns_history || []);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1784,6 +1791,7 @@
     sylva_phone: 'Phone',
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
+    xray: 'XRay',
     aquatone: 'Aquatone',
   };
 
@@ -2157,6 +2165,15 @@
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
         );
+      } else if (tool === 'xray') {
+        const hosts = d.hosts || [];
+        addPipeIntelCard(
+          'XRay Subdomains',
+          `${chainTag}<span class="meta-tag">${hosts.length} hosts · ${(d.summary || {}).unique_ips ?? 0} IPs</span>`,
+          hosts.length
+            ? `<div class="chip-list">${hosts.slice(0, 18).map((h) => `<span class="chip" title="${esc((h.ips || []).join(', '))}">${esc(h.host)}</span>`).join('')}</div>`
+            : '<div class="muted">No subdomains resolved</div>'
+        );
       } else if (tool === 'aquatone') {
         const pages = (d.pages || []).filter((p) => p.status != null);
         addPipeIntelCard(
@@ -2406,6 +2423,207 @@
     } finally {
       btn.disabled = false; btn.textContent = 'Run';
     }
+  });
+
+  // --- XRay Plugin Tool (Subdomain Recon + crt.sh + Shodan/ViewDNS + Banners) ---
+  let xrayEs = null;
+  let xrayHostsMap = {};
+  let xrayLastSummary = {};
+
+  async function loadXrayMeta() {
+    try {
+      const r = await fetch('/api/tools/xray/meta');
+      const m = await r.json();
+      const flags = [];
+      if (m.shodan_set) flags.push('shodan');
+      if (m.viewdns_set) flags.push('viewdns');
+      $('#xrayMeta').textContent = `v${m.version} · ${m.wordlists.length} lists${flags.length ? ' · ' + flags.join('+') : ''}`;
+      $('#xrayKeyStatus').textContent = `shodan:${m.shodan_set ? 'set' : '—'} · viewdns:${m.viewdns_set ? 'set' : '—'}`;
+    } catch { /* ignore */ }
+  }
+
+  function renderXrayHosts(list, summary = {}, history = []) {
+    xrayHostsMap = {};
+    list.forEach((h) => { xrayHostsMap[h.host] = h; });
+    xrayLastSummary = summary;
+    const hosts = Object.values(xrayHostsMap).sort((a, b) => a.host.localeCompare(b.host));
+    $('#xrayStats').classList.remove('hidden');
+    $('#xrayOutput').classList.toggle('hidden', !hosts.length);
+    $('#btnXrayToAq').classList.toggle('hidden', !hosts.length);
+    $('#btnXrayToRn').classList.toggle('hidden', !hosts.length);
+
+    const ipSet = new Set();
+    let portsCnt = 0;
+    let banCnt = 0;
+    hosts.forEach((h) => {
+      (h.ips || []).forEach((ip) => ipSet.add(ip));
+      portsCnt += (h.ports || []).length;
+      banCnt += Object.keys(h.banners || {}).length;
+    });
+    $('#xrayStatHosts').textContent = summary.hosts_found ?? hosts.length;
+    $('#xrayStatIps').textContent = summary.unique_ips ?? ipSet.size;
+    $('#xrayStatPorts').textContent = summary.ports_reported ?? portsCnt;
+    $('#xrayStatBanners').textContent = summary.banners_grabbed ?? banCnt;
+
+    $('#xrayTbody').innerHTML = hosts.map((h) => {
+      const bEntries = Object.entries(h.banners || {}).map(([k, v]) => `<div class="meta-tag"><strong style="color:var(--ink);">${esc(k)}</strong>: ${esc(String(v).slice(0, 120))}</div>`).join('');
+      const pHtml = (h.ports || []).length ? h.ports.map((p) => `<span class="chip">${esc(String(p))}</span>`).join('') : '<span class="muted">—</span>';
+      return `
+        <tr>
+          <td class="mono"><a href="https://${esc(h.host)}" target="_blank">${esc(h.host)}</a></td>
+          <td class="mono">${esc((h.ips || []).join(', ') || '—')}</td>
+          <td><span class="chip">${esc(h.source || 'dns')}</span></td>
+          <td><div class="chip-list">${pHtml}</div></td>
+          <td>${bEntries || '<span class="muted">—</span>'}</td>
+          <td><button class="btn btn-xs btn-ghost" onclick="window._xrayPivotAq('${esc(h.host)}')">→ Aq</button></td>
+        </tr>`;
+    }).join('');
+
+    if (history && history.length) {
+      $('#xrayHistory').classList.remove('hidden');
+      $('#xrayHistory').innerHTML = `
+        <div class="sheet-head"><h2>ViewDNS IP History</h2><span class="meta-tag">${history.length} records</span></div>
+        <div class="table-wrap"><table><thead><tr><th>IP</th><th>Location</th><th>Owner</th><th>Last Seen</th></tr></thead>
+        <tbody>${history.slice(0, 30).map((r) => `<tr><td class="mono">${esc(r.ip || '')}</td><td>${esc(r.location || '')}</td><td>${esc(r.owner || '')}</td><td>${esc(r.lastseen || '')}</td></tr>`).join('')}</tbody></table></div>`;
+    } else {
+      $('#xrayHistory').classList.add('hidden');
+    }
+  }
+
+  function stopXray() {
+    if (xrayEs) { xrayEs.close(); xrayEs = null; }
+    $('#btnRunXray').classList.remove('hidden');
+    $('#btnStopXray').classList.add('hidden');
+  }
+
+  window._xrayPivotAq = (host) => {
+    switchView('aquatone');
+    $('#aqInput').value = host;
+    $('#btnRunAq').click();
+  };
+
+  $('#btnXrayKeys').addEventListener('click', () => {
+    $('#xrayKeysBar').classList.toggle('hidden');
+  });
+
+  $('#btnXraySaveKeys').addEventListener('click', async () => {
+    const body = {};
+    const sk = $('#xrayShodanKey').value;
+    const vk = $('#xrayViewDnsKey').value;
+    if (sk !== '') body.shodan_key = sk;
+    if (vk !== '') body.viewdns_key = vk;
+    const r = await fetch('/api/tools/xray/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      $('#xrayShodanKey').value = '';
+      $('#xrayViewDnsKey').value = '';
+      await loadXrayMeta();
+      toast('XRAY KEYS SAVED');
+    } else {
+      toast('KEY SAVE ERROR');
+    }
+  });
+
+  $('#btnStopXray').addEventListener('click', () => {
+    stopXray();
+    toast('XRAY STOPPED');
+  });
+
+  $('#btnXrayToAq').addEventListener('click', () => {
+    const hosts = Object.keys(xrayHostsMap).sort().slice(0, 15);
+    if (!hosts.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = hosts.join('\n');
+    toast(`LOADED ${hosts.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnXrayToRn').addEventListener('click', async () => {
+    const hosts = Object.values(xrayHostsMap);
+    if (!hosts.length) return;
+    const payload = {
+      query: $('#xrayInput').value.trim(),
+      profiles: [],
+      graph: {
+        nodes: hosts.map((h) => ({
+          id: `domain:${h.host}`,
+          label: h.host,
+          type: 'domain',
+          source: 'xray',
+          url: `https://${h.host}`,
+        })),
+      },
+    };
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  $('#btnRunXray').addEventListener('click', () => {
+    const domain = $('#xrayInput').value.trim();
+    if (!domain) return toast('DOMAIN REQUIRED');
+    stopXray();
+    xrayHostsMap = {};
+    $('#xrayTbody').innerHTML = '';
+    $('#xrayHistory').classList.add('hidden');
+    $('#xrayOutput').classList.remove('hidden');
+    $('#xrayStats').classList.remove('hidden');
+    $('#xrayProgWrap').classList.remove('hidden');
+    $('#xrayProgBar').style.width = '0%';
+    $('#xrayProgText').textContent = 'Starting…';
+    $('#btnRunXray').classList.add('hidden');
+    $('#btnStopXray').classList.remove('hidden');
+
+    const params = new URLSearchParams({
+      domain,
+      wordlist: $('#xrayWordlist').value,
+      limit: String(parseInt($('#xrayLimit').value, 10) || 250),
+      use_crtsh: String($('#xrayCrtsh').checked),
+      grab_banners: String($('#xrayBanners').checked),
+    });
+    xrayEs = new EventSource(`/api/tools/xray/stream?${params}`);
+
+    xrayEs.addEventListener('stage', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#xrayProgText').textContent = `${d.stage}: ${d.state}${d.count != null ? ` (${d.count})` : ''}`;
+    });
+    xrayEs.addEventListener('host_found', (ev) => {
+      const h = JSON.parse(ev.data);
+      xrayHostsMap[h.host] = h;
+      renderXrayHosts(Object.values(xrayHostsMap));
+    });
+    xrayEs.addEventListener('host_updated', (ev) => {
+      const h = JSON.parse(ev.data);
+      xrayHostsMap[h.host] = h;
+      renderXrayHosts(Object.values(xrayHostsMap));
+    });
+    xrayEs.addEventListener('progress', (ev) => {
+      const p = JSON.parse(ev.data);
+      const pct = p.total ? Math.min(100, Math.round((p.checked / p.total) * 100)) : 0;
+      $('#xrayProgBar').style.width = `${pct}%`;
+      $('#xrayProgText').textContent = `${p.checked} / ${p.total} · ${p.found} found`;
+    });
+    xrayEs.addEventListener('done', (ev) => {
+      const d = JSON.parse(ev.data);
+      renderXrayHosts(d.hosts || [], d.summary || {}, d.viewdns_history || []);
+      state.lastModule = 'xray';
+      state.lastResult = { ok: true, module: 'xray', target: domain, data: d };
+      $('#xrayProgBar').style.width = '100%';
+      $('#xrayProgText').textContent = `Done in ${(d.summary || {}).elapsed_s ?? 0}s`;
+      stopXray();
+      toast(`XRAY · ${(d.hosts || []).length} HOSTS`);
+    });
+    xrayEs.onerror = () => {
+      stopXray();
+      toast('XRAY STREAM ENDED');
+    };
   });
 
   loadStatus();

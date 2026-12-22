@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool
+from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -240,6 +240,80 @@ async def api_recon_sync(req: ReconSyncRequest) -> Dict[str, Any]:
         return {"ok": True, **recon_ng_tool.sync_from_pipeline(req.workspace, req.payload)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+class XrayConfigRequest(BaseModel):
+    shodan_key: Optional[str] = None
+    viewdns_key: Optional[str] = None
+
+
+class XrayScanRequest(BaseModel):
+    domain: str = Field(..., min_length=1, max_length=255)
+    wordlist: str = "top1mil-5000"
+    limit: int = Field(default=250, ge=1, le=5000)
+    concurrency: int = Field(default=30, ge=1, le=80)
+    use_crtsh: bool = True
+    grab_banners: bool = True
+
+
+@app.get("/api/tools/xray/meta")
+async def api_xray_meta() -> Dict[str, Any]:
+    return xray_tool.get_meta()
+
+
+@app.post("/api/tools/xray/config")
+async def api_xray_config(req: XrayConfigRequest) -> Dict[str, Any]:
+    updates: Dict[str, Any] = {}
+    if req.shodan_key is not None:
+        updates["shodan_key"] = req.shodan_key
+    if req.viewdns_key is not None:
+        updates["viewdns_key"] = req.viewdns_key
+    masked = storage.set_settings(updates)
+    return {"ok": True, "settings": masked, "shodan_set": bool(masked["shodan_key"]["set"]), "viewdns_set": bool(masked["viewdns_key"]["set"])}
+
+
+@app.post("/api/tools/xray/scan")
+async def api_xray_scan(req: XrayScanRequest) -> Dict[str, Any]:
+    try:
+        xray_tool.clean_domain(req.domain)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    data = await xray_tool.scan_domain(
+        raw_domain=req.domain,
+        wordlist=req.wordlist,
+        limit=req.limit,
+        concurrency=req.concurrency,
+        use_crtsh=req.use_crtsh,
+        grab_banners=req.grab_banners,
+    )
+    return {"ok": True, "module": "xray", "target": req.domain, "data": data}
+
+
+@app.get("/api/tools/xray/stream")
+async def api_xray_stream(
+    domain: str = Query(..., min_length=1, max_length=255),
+    wordlist: str = Query("top1mil-5000"),
+    limit: int = Query(250, ge=1, le=5000),
+    concurrency: int = Query(30, ge=1, le=80),
+    use_crtsh: bool = Query(True),
+    grab_banners: bool = Query(True),
+) -> StreamingResponse:
+    try:
+        xray_tool.clean_domain(domain)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return StreamingResponse(
+        xray_tool.stream_scan(
+            raw_domain=domain,
+            wordlist=wordlist,
+            limit=limit,
+            concurrency=concurrency,
+            use_crtsh=use_crtsh,
+            grab_banners=grab_banners,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/tools/aquatone/meta")

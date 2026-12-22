@@ -143,8 +143,18 @@ ALLOWED_SETTINGS = {
     "intelx_key",
     "endato_name",
     "endato_key",
+    "shodan_key",
+    "viewdns_key",
 }
-SECRET_SETTINGS = {"github_token", "gitlab_token", "veriphone_key", "intelx_key", "endato_key"}
+SECRET_SETTINGS = {
+    "github_token",
+    "gitlab_token",
+    "veriphone_key",
+    "intelx_key",
+    "endato_key",
+    "shodan_key",
+    "viewdns_key",
+}
 
 
 def get_settings_raw() -> Dict[str, str]:

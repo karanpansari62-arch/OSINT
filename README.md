@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, and `repos/recon-ng` (interconnected inside one modular cyber workbench).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, and `repos/xray` (interconnected inside one modular cyber workbench).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -18,6 +18,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 10. **Email Check (`recon` plugin — Reacher `check-if-email-exists`)** — Uses `roles.txt`, `b2c.txt`, merged **`disposable-email-domains` + `burner-email-providers`** blocklist (subdomain matching + per-source attribution) across Email Check, Sylva, and the Unified Pipeline. Includes Single, Bulk, and searchable Blocklist tabs.
 11. **Aquatone (`web` plugin)** — Visual HTTP/HTTPS flyover using `repos/aquatone` official port presets (`small`/`medium`/`large`/`xlarge`), **1,109** Wappalyzer tech fingerprints, subdomain takeover detection, DNS IPs/CNAME, security headers, and live headless **Chromium** screenshots — interconnected with the Unified Pipeline & `Auto-Chain`.
 12. **Recon-ng (`framework` plugin)** — Real `~/.recon-ng/workspaces/<ws>/data.db` workspace manager (14 official tables), `recon-cli` module runner, masked keys status, and **one-click `Sync → Recon-ng`** directly from the Unified Pipeline!
+13. **XRay (`web` plugin — `evilsocket/xray` v1.0.0b, legacy upstream)** — Uses official `repos/xray/wordlists/*.lst` (`top1mil-5000`, `top1mil-20000`, `top1mil`, `default`, `all` — 489,829 lines), passive `crt.sh`, optional masked **Shodan** & **ViewDNS** API keys, HTTP/TLS/SAN/CHAOS/banner grabbers (only on Shodan-reported ports, no port scanning), live SSE streaming, and direct **`→ Aquatone`** & **`Sync → Recon-ng`** pivots!
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

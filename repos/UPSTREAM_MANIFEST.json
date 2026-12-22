@@ -43,5 +43,10 @@
     "url": "https://github.com/lanmaster53/recon-ng.git",
     "commit": "32b08fe7b6993ca1f2d8f76ba8f5d23c7f34a11d",
     "branch": "master"
+  },
+  "xray": {
+    "url": "https://github.com/evilsocket/xray.git",
+    "commit": "7e8cc67eecca1d01454dfcf12a1c13af80f3b5c6",
+    "branch": "master"
   }
 }
