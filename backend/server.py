@@ -618,6 +618,45 @@ async def api_hygiene_check(req: HygieneCheckRequest) -> Dict[str, Any]:
     return {"ok": True, "module": "hygiene", "target": data["domain"], "data": data}
 
 
+SETTINGS_CATALOG = [
+    {"key": "shodan_key", "label": "Shodan API Key", "used_by": "XRay, DNSRecon", "secret": True},
+    {"key": "viewdns_key", "label": "ViewDNS API Key", "used_by": "XRay (IP History)", "secret": True},
+    {"key": "hunter_key", "label": "Hunter.io API Key", "used_by": "Bluto (Domain Emails)", "secret": True},
+    {"key": "hibp_key", "label": "HIBP v3 API Key", "used_by": "Bluto (Breach Check)", "secret": True},
+    {"key": "veriphone_key", "label": "Veriphone API Key", "used_by": "Sylva (Phone Carrier)", "secret": True},
+    {"key": "github_token", "label": "GitHub Token", "used_by": "Sylva, Maryam", "secret": True},
+    {"key": "gitlab_token", "label": "GitLab Token", "used_by": "Sylva (PGP)", "secret": True},
+    {"key": "intelx_key", "label": "IntelX API Key", "used_by": "Sylva (Optional)", "secret": True},
+    {"key": "endato_key", "label": "Endato API Key", "used_by": "Sylva (Optional)", "secret": True},
+    {"key": "endato_name", "label": "Endato AP Name", "used_by": "Sylva (Optional)", "secret": False},
+]
+
+
+@app.get("/api/settings")
+async def api_get_settings() -> Dict[str, Any]:
+    masked = storage.get_settings_masked()
+    set_count = sum(1 for item in SETTINGS_CATALOG if item["secret"] and (masked.get(item["key"]) or {}).get("set"))
+    return {
+        "catalog": SETTINGS_CATALOG,
+        "keys": masked,
+        "secrets_set": set_count,
+        "secrets_total": sum(1 for item in SETTINGS_CATALOG if item["secret"]),
+    }
+
+
+@app.post("/api/settings")
+async def api_update_settings(req: SettingsUpdateRequest) -> Dict[str, Any]:
+    masked = storage.set_settings(req.updates)
+    set_count = sum(1 for item in SETTINGS_CATALOG if item["secret"] and (masked.get(item["key"]) or {}).get("set"))
+    return {
+        "ok": True,
+        "catalog": SETTINGS_CATALOG,
+        "keys": masked,
+        "secrets_set": set_count,
+        "secrets_total": sum(1 for item in SETTINGS_CATALOG if item["secret"]),
+    }
+
+
 @app.get("/api/tools/aquatone/meta")
 async def api_aquatone_meta() -> Dict[str, Any]:
     return aquatone_tool.get_meta()

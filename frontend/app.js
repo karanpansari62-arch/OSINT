@@ -35,6 +35,7 @@
     recon_ng: 'Recon-ng',
     maryam: 'Maryam',
     guides: 'OWASP Guides',
+    settings: 'Settings',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -94,6 +95,7 @@
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'maryam') loadMyMeta();
     if (view === 'guides') loadOwaspGuides();
+    if (view === 'settings') loadSettingsView();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -3803,6 +3805,79 @@
     $('#awSearch').addEventListener('input', (e) => {
       clearTimeout(awTimer);
       awTimer = setTimeout(() => loadAwDir(e.target.value.trim()), 150);
+    });
+  }
+
+  // --- Unified API Settings Panel (All Keys in One Place — Masked Only) ---
+  function renderSettingsPanel(data) {
+    const catalog = (data && data.catalog) || [];
+    const keys = (data && data.keys) || {};
+    if ($('#settingsMeta')) $('#settingsMeta').textContent = `${data.secrets_set ?? 0} / ${data.secrets_total ?? 0} keys set`;
+    if (!$('#settingsTbody')) return;
+    $('#settingsTbody').innerHTML = catalog.map((item) => {
+      const val = keys[item.key];
+      const isSet = item.secret ? Boolean(val && val.set) : Boolean(val);
+      const maskedTxt = item.secret ? (isSet ? val.masked : 'not set') : (val || 'not set');
+      return `
+        <tr>
+          <td><strong>${esc(item.label)}</strong><div class="meta-tag mono">${esc(item.key)}</div></td>
+          <td class="meta-tag">${esc(item.used_by)}</td>
+          <td><span class="pill ${isSet ? 'pill-green' : 'pill-amber'}">${isSet ? 'SET' : 'EMPTY'}</span> <span class="meta-tag mono">${esc(maskedTxt)}</span></td>
+          <td><input class="input input-sm" data-set-key="${esc(item.key)}" type="${item.secret ? 'password' : 'text'}" placeholder="${isSet ? 'Leave blank to keep' : 'Paste key…'}" autocomplete="off" style="min-width:210px;padding:6px 9px;" /></td>
+          <td>${isSet ? `<button class="btn btn-xs btn-ghost" onclick="window._clearSetting('${esc(item.key)}')">Clear</button>` : ''}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  async function loadSettingsView() {
+    try {
+      const r = await fetch('/api/settings');
+      const d = await r.json();
+      renderSettingsPanel(d);
+    } catch { /* ignore */ }
+  }
+
+  window._clearSetting = async (key) => {
+    const r = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates: { [key]: '' } }),
+    });
+    if (r.ok) {
+      const d = await r.json();
+      renderSettingsPanel(d);
+      toast(`CLEARED ${key}`);
+    } else {
+      toast('CLEAR FAILED');
+    }
+  };
+
+  if ($('#btnSaveAllSettings')) {
+    $('#btnSaveAllSettings').addEventListener('click', async () => {
+      const updates = {};
+      $$('#settingsTbody [data-set-key]').forEach((inp) => {
+        const v = inp.value.trim();
+        if (v !== '') updates[inp.dataset.setKey] = v;
+      });
+      if (!Object.keys(updates).length) return toast('NO CHANGES');
+      const btn = $('#btnSaveAllSettings');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const r = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ updates }),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          renderSettingsPanel(d);
+          toast(`SAVED ${Object.keys(updates).length} KEY(S)`);
+        } else {
+          toast('SAVE FAILED');
+        }
+      } finally {
+        btn.disabled = false; btn.textContent = 'Save All';
+      }
     });
   }
 

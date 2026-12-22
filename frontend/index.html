@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=hygiene1" />
+  <link rel="stylesheet" href="/static/styles.css?v=settings1" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,6 +23,7 @@
             <button class="top-nav-btn active" data-view="overview">Scan</button>
             <button class="top-nav-btn" data-view="guides">Guides</button>
             <button class="top-nav-btn" data-view="dossiers">Saved <span id="navDossiersCount">0</span></button>
+            <button class="top-nav-btn" data-view="settings">Settings</button>
             <button class="top-nav-btn" data-view="session">Session <span id="navSessionBadge">—</span></button>
           </nav>
         </div>
@@ -1047,6 +1048,34 @@
         </div>
       </section>
 
+      <!-- UNIFIED API SETTINGS PANEL -->
+      <section class="view" id="view-settings">
+        <div class="sheet">
+          <div class="sheet-head">
+            <h2>API Keys & Configuration</h2>
+            <div class="checks">
+              <span class="meta-tag" id="settingsMeta">—</span>
+              <button class="btn btn-primary" id="btnSaveAllSettings">Save All</button>
+            </div>
+          </div>
+          <div class="meta-tag mb-md">All keys stay strictly in local SQLite (<code>data/ghunt_dossier.db</code>, gitignored) and are never returned in plaintext.</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Used By</th>
+                  <th>Status</th>
+                  <th>New Value</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="settingsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- SYSTEM: SESSION -->
       <section class="view" id="view-session">
         <div class="two-col">
@@ -1092,6 +1121,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=hygiene1"></script>
+  <script src="/static/app.js?v=settings1"></script>
 </body>
 </html>
