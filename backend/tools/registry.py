@@ -164,6 +164,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "targets", "label": "Hosts", "placeholder": "example.com"}],
         ),
+        ToolSpec(
+            id="recon_ng",
+            name="Recon-ng",
+            category="framework",
+            order=10,
+            endpoint="/api/tools/recon-ng/meta",
+            method="GET",
+            input_type="text",
+            placeholder="workspace",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "workspace", "label": "Workspace", "placeholder": "default"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))

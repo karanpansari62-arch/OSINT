@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=aqua1" />
+  <link rel="stylesheet" href="/static/styles.css?v=recon1" />
 </head>
 <body>
   <div class="app-shell">
@@ -125,7 +125,10 @@
               <button class="utab active" data-pv="feed">Live Feed</button>
               <button class="utab" data-pv="graph">Graph</button>
             </div>
-            <input id="pipeProfileFilter" class="input input-sm tool-search" type="text" placeholder="Filter hits…" />
+            <div class="filter-row" style="margin-bottom:6px;">
+              <button class="btn btn-xs btn-primary-outline" id="btnSyncRecon">Sync → Recon-ng</button>
+              <input id="pipeProfileFilter" class="input input-sm" type="text" placeholder="Filter hits…" style="width:160px;padding:5px 8px;" />
+            </div>
           </div>
 
           <!-- Feed -->
@@ -548,6 +551,50 @@
         <div id="aqOutput" class="aq-grid"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: RECON-NG -->
+      <section class="view" id="view-recon_ng">
+        <div class="dispatch-box">
+          <div class="underline-tabs" id="rnTabs">
+            <button class="utab active" data-rn="tables">Workspace DB</button>
+            <button class="utab" data-rn="modules">Modules</button>
+            <button class="utab" data-rn="keys">Keys</button>
+          </div>
+
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="rnWsSelect" class="select select-sm"></select>
+              <input id="rnNewWs" class="input input-sm" type="text" placeholder="new-workspace" style="width:145px;padding:5px 8px;" />
+              <button id="btnRnCreateWs" class="btn btn-xs btn-ghost">+ WS</button>
+            </div>
+            <span class="meta-tag" id="rnMeta">—</span>
+          </div>
+
+          <div id="rnTablesBar" class="mt-md">
+            <div class="chip-list" id="rnTableChips"></div>
+          </div>
+
+          <div id="rnModulesBar" class="mt-md hidden">
+            <div class="dispatch-row">
+              <select id="rnModSelect" class="select select-lg"><option value="">Loading modules…</option></select>
+              <input id="rnModOpt" class="input input-lg" type="text" placeholder="SOURCE=example.com" />
+              <button id="btnRnRunMod" class="btn btn-primary btn-lg">Run</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="rnTablesPane" class="sheet" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead id="rnThead"></thead>
+              <tbody id="rnTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="rnModOut" class="sheet hidden"></div>
+        <div id="rnKeysPane" class="sheet hidden"></div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -599,6 +646,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=aqua1"></script>
+  <script src="/static/app.js?v=recon1"></script>
 </body>
 </html>

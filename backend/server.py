@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
+from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -162,6 +162,84 @@ class AquatoneScanRequest(BaseModel):
     targets: list[str]
     ports: str = Field(default="small", pattern="^(small|medium|large|xlarge)$")
     screenshots: bool = True
+
+
+class ReconWorkspaceRequest(BaseModel):
+    workspace: str = Field(..., min_length=1, max_length=48)
+
+
+class ReconInsertRowRequest(BaseModel):
+    workspace: str = "default"
+    table: str
+    data: Dict[str, Any]
+
+
+class ReconRunModuleRequest(BaseModel):
+    workspace: str = "default"
+    module: str
+    options: Dict[str, str] = Field(default_factory=dict)
+
+
+class ReconSyncRequest(BaseModel):
+    workspace: str = "default"
+    payload: Dict[str, Any]
+
+
+@app.get("/api/tools/recon-ng/meta")
+async def api_recon_meta() -> Dict[str, Any]:
+    return recon_ng_tool.get_meta()
+
+
+@app.post("/api/tools/recon-ng/workspaces")
+async def api_recon_create_ws(req: ReconWorkspaceRequest) -> Dict[str, Any]:
+    try:
+        recon_ng_tool.ensure_workspace(req.workspace)
+        return {"ok": True, "workspaces": recon_ng_tool.list_workspaces()}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/tools/recon-ng/workspaces/{workspace}/{table}")
+async def api_recon_get_rows(workspace: str, table: str, limit: int = Query(200, ge=1, le=500)) -> Dict[str, Any]:
+    try:
+        return recon_ng_tool.get_table_rows(workspace, table, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/tools/recon-ng/row")
+async def api_recon_insert_row(req: ReconInsertRowRequest) -> Dict[str, Any]:
+    try:
+        return recon_ng_tool.insert_row(req.workspace, req.table, req.data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/tools/recon-ng/workspaces/{workspace}/{table}/{rowid}")
+async def api_recon_delete_row(workspace: str, table: str, rowid: int) -> Dict[str, Any]:
+    try:
+        ok = recon_ng_tool.delete_row(workspace, table, rowid)
+        return {"deleted": ok}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/tools/recon-ng/modules")
+async def api_recon_modules() -> Dict[str, Any]:
+    return await recon_ng_tool.list_installed_modules()
+
+
+@app.post("/api/tools/recon-ng/run")
+async def api_recon_run(req: ReconRunModuleRequest) -> Dict[str, Any]:
+    return await recon_ng_tool.run_module(req.workspace, req.module, options=req.options)
+
+
+@app.post("/api/tools/recon-ng/sync")
+async def api_recon_sync(req: ReconSyncRequest) -> Dict[str, Any]:
+    try:
+        return {"ok": True, **recon_ng_tool.sync_from_pipeline(req.workspace, req.payload)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.get("/api/tools/aquatone/meta")

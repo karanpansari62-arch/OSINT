@@ -26,6 +26,7 @@
     wmn: 'WhatsMyName',
     email_verify: 'Email Check',
     aquatone: 'Aquatone',
+    recon_ng: 'Recon-ng',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -76,6 +77,7 @@
     if (view === 'wmn') loadWmnStats();
     if (view === 'email_verify') loadEvMeta();
     if (view === 'aquatone') loadAqMeta();
+    if (view === 'recon_ng') loadRnMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -2257,6 +2259,150 @@
       toast(`DONE · ${(res.data && res.data.live_pages) || 0} LIVE`);
     } catch (e) {
       $('#aqOutput').innerHTML = `<div class="sheet" style="grid-column:1/-1;"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  // --- Recon-ng Framework Plugin + Sync Bridge ---
+  let rnWs = 'default';
+  let rnTable = 'profiles';
+  let rnTablesList = [];
+  let rnModsLoaded = false;
+
+  if ($('#btnSyncRecon')) {
+    $('#btnSyncRecon').addEventListener('click', async () => {
+      if (!state.lastResult) return toast('RUN SCAN FIRST');
+      const r = await fetch('/api/tools/recon-ng/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspace: rnWs || 'default',
+          payload: {
+            query: state.lastTarget || (state.lastResult.query || ''),
+            profiles: pipeHits,
+            graph: state.lastGraph || { nodes: [], edges: [] },
+          },
+        }),
+      });
+      const d = await r.json();
+      if (d.ok) toast(`SYNCED ${d.total_added} ROWS → ${d.workspace}`);
+      else toast('SYNC FAILED');
+    });
+  }
+
+  async function loadRnMeta() {
+    try {
+      const r = await fetch('/api/tools/recon-ng/meta');
+      const m = await r.json();
+      $('#rnMeta').textContent = `v${m.version} · ${m.cli_ready ? 'recon-cli OK' : 'no cli'}`;
+      rnTablesList = m.tables || [];
+      const wsList = m.workspaces || [{ name: 'default', counts: {} }];
+      if (!wsList.some((w) => w.name === rnWs)) rnWs = wsList[0].name;
+      $('#rnWsSelect').innerHTML = wsList
+        .map((w) => `<option value="${esc(w.name)}" ${w.name === rnWs ? 'selected' : ''}>${esc(w.name)} (${w.total_rows || 0})</option>`)
+        .join('');
+      const activeWsObj = wsList.find((w) => w.name === rnWs) || { counts: {} };
+      $('#rnTableChips').innerHTML = rnTablesList
+        .map((t) => `<button class="toggle-chip ${t === rnTable ? 'active' : ''}" data-rn-tbl="${esc(t)}">${esc(t)} (${(activeWsObj.counts && activeWsObj.counts[t]) || 0})</button>`)
+        .join('');
+      $$('[data-rn-tbl]').forEach((b) => {
+        b.addEventListener('click', () => {
+          rnTable = b.dataset.rnTbl;
+          $$('[data-rn-tbl]').forEach((x) => x.classList.toggle('active', x === b));
+          loadRnRows();
+        });
+      });
+
+      const keys = m.keys || [];
+      $('#rnKeysPane').innerHTML = keys.length
+        ? `<div class="chip-list">${keys.map((k) => `<span class="pill ${k.set ? 'pill-green' : ''}">${esc(k.name)}</span>`).join('')}</div>`
+        : '<div class="muted">No API keys in ~/.recon-ng/keys.db</div>';
+
+      loadRnRows();
+    } catch { /* ignore */ }
+  }
+
+  async function loadRnRows() {
+    try {
+      const r = await fetch(`/api/tools/recon-ng/workspaces/${encodeURIComponent(rnWs)}/${encodeURIComponent(rnTable)}`);
+      const d = await r.json();
+      const cols = d.columns || [];
+      const rows = d.rows || [];
+      $('#rnThead').innerHTML = cols.length ? `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}<th></th></tr>` : '';
+      $('#rnTbody').innerHTML = rows.length
+        ? rows.map((row) => `<tr>${cols.map((c) => `<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(row[c] ?? '')}</td>`).join('')}<td><button class="btn btn-xs btn-danger" onclick="window._delRnRow(${row.rowid})">×</button></td></tr>`).join('')
+        : `<tr><td colspan="${Math.max(1, cols.length + 1)}" class="empty-state">Empty</td></tr>`;
+    } catch { /* ignore */ }
+  }
+
+  window._delRnRow = async (rowid) => {
+    await fetch(`/api/tools/recon-ng/workspaces/${encodeURIComponent(rnWs)}/${encodeURIComponent(rnTable)}/${rowid}`, { method: 'DELETE' });
+    loadRnMeta();
+  };
+
+  async function loadRnModules() {
+    if (rnModsLoaded) return;
+    const r = await fetch('/api/tools/recon-ng/modules');
+    const d = await r.json();
+    const mods = d.modules || [];
+    $('#rnModSelect').innerHTML = mods.length
+      ? mods.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('')
+      : '<option value="">No modules installed (use recon-cli marketplace)</option>';
+    rnModsLoaded = true;
+  }
+
+  $('#rnWsSelect').addEventListener('change', (e) => { rnWs = e.target.value; loadRnMeta(); });
+  $('#btnRnCreateWs').addEventListener('click', async () => {
+    const name = $('#rnNewWs').value.trim();
+    if (!name) return toast('ENTER WS NAME');
+    const r = await fetch('/api/tools/recon-ng/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: name }),
+    });
+    if (r.ok) {
+      rnWs = name;
+      $('#rnNewWs').value = '';
+      toast(`CREATED ${name}`);
+      loadRnMeta();
+    } else toast('INVALID NAME');
+  });
+
+  $$('#rnTabs .utab').forEach((t) => {
+    t.addEventListener('click', () => {
+      $$('#rnTabs .utab').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      const m = t.dataset.rn;
+      $('#rnTablesBar').classList.toggle('hidden', m !== 'tables');
+      $('#rnTablesPane').classList.toggle('hidden', m !== 'tables');
+      $('#rnModulesBar').classList.toggle('hidden', m !== 'modules');
+      $('#rnModOut').classList.toggle('hidden', m !== 'modules');
+      $('#rnKeysPane').classList.toggle('hidden', m !== 'keys');
+      if (m === 'modules') loadRnModules();
+    });
+  });
+
+  $('#btnRnRunMod').addEventListener('click', async () => {
+    const module = $('#rnModSelect').value;
+    if (!module) return toast('NO MODULE SELECTED');
+    const optStr = $('#rnModOpt').value.trim();
+    const options = {};
+    if (optStr && optStr.includes('=')) {
+      const [k, ...rest] = optStr.split('=');
+      options[k.trim()] = rest.join('=').trim();
+    }
+    const btn = $('#btnRnRunMod');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/recon-ng/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace: rnWs, module, options }),
+      });
+      const d = await r.json();
+      $('#rnModOut').innerHTML = `<pre>${esc(d.stdout || d.stderr || d.error || 'Done')}</pre>`;
+      loadRnMeta();
     } finally {
       btn.disabled = false; btn.textContent = 'Run';
     }
