@@ -31,6 +31,7 @@
     dnsrecon: 'DNSRecon',
     fierce: 'Fierce',
     bluto: 'Bluto',
+    gdns: 'gDNS (DoH)',
     recon_ng: 'Recon-ng',
     maryam: 'Maryam',
     session: 'Session',
@@ -88,6 +89,7 @@
     if (view === 'dnsrecon') loadDrMeta();
     if (view === 'fierce') loadFiMeta();
     if (view === 'bluto') loadBlMeta();
+    if (view === 'gdns') loadGdMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'maryam') loadMyMeta();
     if (view === 'dossiers') loadDossiers();
@@ -1149,6 +1151,11 @@
       const hd = (d.data && d.data.data) || d.data || {};
       $('#thInput').value = d.target || '';
       renderThResult(hd);
+    } else if (d.module === 'gdns') {
+      switchView('gdns');
+      const gd = (d.data && d.data.data) || d.data || {};
+      $('#gdInput').value = (d.target || '').replace(/,\s*/g, '\n');
+      renderGdResult(gd);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -3389,6 +3396,91 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspace: 'default', payload: { query: $('#thInput').value.trim(), profiles: [], graph: { nodes } } }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  // --- gDNS (DoH) Plugin Tool (`hrbrmstr/gdns` port — Google / Cloudflare DoH) ---
+  let gdLastData = null;
+
+  async function loadGdMeta() {
+    try {
+      const r = await fetch('/api/tools/gdns/meta');
+      const m = await r.json();
+      $('#gdMeta').textContent = `${m.resolvers.join('/')} · ${m.record_types.length} types`;
+    } catch { /* ignore */ }
+  }
+
+  function renderGdResult(data) {
+    gdLastData = data || {};
+    const answers = gdLastData.answers || [];
+    const doms = gdLastData.domains || [];
+    $('#gdStats').classList.remove('hidden');
+    $('#gdStatQ').textContent = gdLastData.queries_count ?? 0;
+    $('#gdStatAns').textContent = gdLastData.answers_count ?? answers.length;
+    $('#gdStatIps').textContent = gdLastData.unique_ips ?? 0;
+    $('#gdStatTime').textContent = gdLastData.elapsed_s != null ? `${gdLastData.elapsed_s}s` : '—';
+    $('#btnGdToAq').classList.toggle('hidden', !doms.length);
+    $('#btnGdToRn').classList.toggle('hidden', !doms.length);
+
+    $('#gdOutput').classList.toggle('hidden', !answers.length);
+    $('#gdTbody').innerHTML = answers.map((a) => `
+      <tr>
+        <td class="mono">${esc(a.entity)}</td>
+        <td class="mono">${esc(a.name)}</td>
+        <td><span class="chip">${esc(a.type)}</span></td>
+        <td class="mono">${esc(String(a.ttl))}</td>
+        <td class="mono">${esc(a.data)}</td>
+        <td>${esc(a.status || '')}${a.ad ? ' <span class="pill pill-green">AD</span>' : ''}</td>
+      </tr>`).join('');
+  }
+
+  $('#btnRunGd').addEventListener('click', async () => {
+    const targets = $('#gdInput').value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    if (!targets.length) return toast('DOMAIN OR IP REQUIRED');
+    const btn = $('#btnRunGd');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/gdns/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targets,
+          rtype: $('#gdType').value,
+          resolver: $('#gdResolver').value,
+          cd: $('#gdCd').checked,
+          edns_subnet: $('#gdEcs').value.trim(),
+        }),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'GDNS ERROR');
+      renderGdResult(res.data || {});
+      state.lastModule = 'gdns';
+      state.lastResult = res;
+      toast(`GDNS · ${(res.data || {}).answers_count ?? 0} ANSWERS`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnGdToAq').addEventListener('click', () => {
+    const doms = ((gdLastData && gdLastData.domains) || []).slice(0, 15);
+    if (!doms.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = doms.join('\n');
+    toast(`LOADED ${doms.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnGdToRn').addEventListener('click', async () => {
+    const doms = (gdLastData && gdLastData.domains) || [];
+    if (!doms.length) return;
+    const nodes = doms.map((h) => ({ id: `domain:${h}`, label: h, type: 'domain', source: 'gdns', url: `https://${h}` }));
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload: { query: doms[0], profiles: [], graph: { nodes } } }),
     });
     const d = await r.json();
     if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);

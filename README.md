@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, and `repos/theHarvester` (interconnected inside one modular cyber workbench).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, `repos/aquatone`, `repos/recon-ng`, `repos/xray`, `repos/dnsrecon`, `repos/fierce-domain-scanner`, `repos/Bluto`, `repos/Maryam`, `repos/theHarvester`, and `repos/gdns` (interconnected inside one modular cyber workbench).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -24,6 +24,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 16. **Bluto (`web` plugin — `darryllane/Bluto` v2.4.17, legacy Python 2 upstream)** — Rebuilt cleanly in Python 3 (`dnspython`) using `repos/Bluto/Bluto/doc/` wordlists (`top20k`: 19,982, `lots-of-spinach`: 208,005, `sub_interest`: 34 labels): MX/NS, AXFR check, wildcard filtering, passive `crt.sh`, optional masked **Hunter.io** & **HIBP v3** keys, shared disposable tagging, and pivots to **Email Check**, **Aquatone**, **Recon-ng**, and the **Unified Pipeline**!
 17. **OWASP Maryam (`framework` plugin — `saeeddhqan/Maryam` v2.5.2-2)** — Zero-bloat meta-search engine across **11 live public APIs** (`duckduckgo`, `wikipedia`, `github` reusing masked `github_token`, `reddit`, `stackoverflow`, `arxiv`, `pubmed`, `crt.sh`, `suggest`, `dictionary`, `rdap`), AST-parsed safe catalog (`osint`, `search`, `iris`, excluding brute/piracy/dark-web modules), and **`Sync → Recon-ng`** pivot!
 18. **theHarvester (`recon` plugin — `laramies/theHarvester` 4.11.1)** — Wraps `/usr/bin/theHarvester` across all **55 official sources** (free no-key sources prioritized), structured JSON output, `-r`/`-n`/`-t`/`-s` flags, shared disposable email tagging (`[TEMP]`), and pivots to **Email Check**, **GHunt**, **Aquatone**, **Recon-ng**, and the **Unified Pipeline**!
+19. **gDNS (DoH) (`web` plugin — `hrbrmstr/gdns`)** — Python port for **Google** & **Cloudflare DNS-over-HTTPS** (`A`, `AAAA`, `MX`, `NS`, `TXT`, `CNAME`, `SOA`, `PTR`, `SRV`, `CAA`, `DS`, `DNSKEY`, `ANY`), automatic IP→reverse PTR conversion, bulk lookups (up to 50), DNSSEC `AD`/`CD` flags, EDNS client subnet, and pivots to **Aquatone** & **Recon-ng**!
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

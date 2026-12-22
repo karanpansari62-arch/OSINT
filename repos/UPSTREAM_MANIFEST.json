@@ -73,5 +73,10 @@
     "url": "https://github.com/laramies/theHarvester.git",
     "commit": "c75503409ee017e46504bbd2407e81eeadd474bb",
     "branch": "master"
+  },
+  "gdns": {
+    "url": "https://github.com/hrbrmstr/gdns.git",
+    "commit": "295f5d686a820a36438c62cdd4a86ac40a4c8f63",
+    "branch": "master"
   }
 }

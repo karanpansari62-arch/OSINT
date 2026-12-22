@@ -1,0 +1,12 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^README\.Rmd$
+^README-.*\.png$
+^\.travis\.yml$
+^CONDUCT\.md$
+^cran-comments\.md$
+^docs$
+^tools$
+^data-raw$
+^LICENSE\.md$
+^appveyor\.yml$

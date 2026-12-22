@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -513,6 +513,34 @@ async def api_harvester_scan(req: HarvesterScanRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": bool(data.get("ok")), "module": "theharvester", "target": data.get("domain") or req.domain, "data": data}
+
+
+class GdnsLookupRequest(BaseModel):
+    targets: list[str] = Field(..., min_length=1, max_length=50)
+    rtype: str = "A"
+    resolver: str = "google"
+    cd: bool = False
+    edns_subnet: str = ""
+
+
+@app.get("/api/tools/gdns/meta")
+async def api_gdns_meta() -> Dict[str, Any]:
+    return gdns_tool.get_meta()
+
+
+@app.post("/api/tools/gdns/lookup")
+async def api_gdns_lookup(req: GdnsLookupRequest) -> Dict[str, Any]:
+    try:
+        data = await gdns_tool.run_lookup(
+            targets=req.targets,
+            rtype=req.rtype,
+            resolver=req.resolver,
+            cd=req.cd,
+            edns_subnet=req.edns_subnet,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "module": "gdns", "target": ", ".join(req.targets[:3]), "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=harv1" />
+  <link rel="stylesheet" href="/static/styles.css?v=gdns1" />
 </head>
 <body>
   <div class="app-shell">
@@ -828,6 +828,62 @@
         </div>
       </section>
 
+      <!-- BUILT-IN TOOL: GDNS (DoH) -->
+      <section class="view" id="view-gdns">
+        <div class="dispatch-box">
+          <textarea id="gdInput" class="input textarea" rows="3" placeholder="example.com&#10;8.8.8.8&#10;microsoft.com"></textarea>
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="gdType" class="select select-sm">
+                <option value="A" selected>A</option>
+                <option value="AAAA">AAAA</option>
+                <option value="MX">MX</option>
+                <option value="NS">NS</option>
+                <option value="TXT">TXT</option>
+                <option value="CNAME">CNAME</option>
+                <option value="SOA">SOA</option>
+                <option value="PTR">PTR</option>
+                <option value="SRV">SRV</option>
+                <option value="CAA">CAA</option>
+                <option value="DS">DS</option>
+                <option value="DNSKEY">DNSKEY</option>
+                <option value="ANY">ANY</option>
+              </select>
+              <select id="gdResolver" class="select select-sm">
+                <option value="google" selected>Google DoH</option>
+                <option value="cloudflare">Cloudflare DoH</option>
+              </select>
+              <input id="gdEcs" class="input input-sm" type="text" placeholder="ECS (0.0.0.0/0)" style="width:125px;padding:5px 8px;" />
+              <label class="checkbox-inline"><input type="checkbox" id="gdCd" /> CD</label>
+              <span class="meta-tag" id="gdMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnGdToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnGdToRn">Sync → Recon-ng</button>
+              <button id="btnRunGd" class="btn btn-primary">Run</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="gdStats">
+          <div class="kpi-cell"><div class="kpi-label">Queries</div><div class="kpi-value" id="gdStatQ">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Answers</div><div class="kpi-value" id="gdStatAns" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Unique IPs</div><div class="kpi-value" id="gdStatIps">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Time</div><div class="kpi-value" id="gdStatTime" style="color:var(--accent);">—</div></div>
+        </div>
+
+        <div id="gdOutput" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>Entity</th><th>Name</th><th>Type</th><th>TTL</th><th>Data</th><th>Status</th></tr>
+              </thead>
+              <tbody id="gdTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- BUILT-IN TOOL: RECON-NG -->
       <section class="view" id="view-recon_ng">
         <div class="dispatch-box">
@@ -1035,6 +1091,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=harv1"></script>
+  <script src="/static/app.js?v=gdns1"></script>
 </body>
 </html>
