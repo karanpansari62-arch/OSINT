@@ -1,0 +1,68 @@
+import asyncio
+import logging
+
+from theHarvester.lib.core import AsyncFetcher, FetcherResponse
+from theHarvester.lib.source_execution import SourceExecutionReport
+
+logger = logging.getLogger(__name__)
+
+
+class SearchCrtsh:
+    RUNTIME_SECONDS = 60.0
+
+    def __init__(self, word: str) -> None:
+        self.word = word
+        self.data: list = []
+        self.proxy = False
+
+    async def do_search(self) -> tuple[list, SourceExecutionReport | None]:
+        url = f'https://crt.sh/?q=%25.{self.word}&exclude=expired&deduplicate=Y&output=json'
+        response = None
+        failure_reason = 'transport-error'
+        try:
+            max_attempts = 3
+            for attempt in range(max_attempts):
+                result = await AsyncFetcher.fetch_one(
+                    url,
+                    json=True,
+                    proxy=self.proxy,
+                )
+                if isinstance(result, FetcherResponse):
+                    if 200 <= result.status < 300 and isinstance(result.body, list):
+                        response = result.body
+                        break
+                    failure_reason = f'http-{result.status}' if not 200 <= result.status < 300 else 'invalid-response'
+                    if result.status == 429:
+                        return [], SourceExecutionReport('rate-limited', failure_reason)
+                if attempt < max_attempts - 1:
+                    await asyncio.sleep(2)
+
+            if response is None:
+                logger.info(f'No valid response from crt.sh after {max_attempts} attempts.')
+                return [], SourceExecutionReport('failed', failure_reason)
+
+            data = {name.removeprefix('*.') for dct in response for name in dct['name_value'].split()}
+            data = {domain for domain in data if domain and domain[0] != '*'}
+            if response and not data:
+                return [], SourceExecutionReport('failed', 'invalid-response')
+        except KeyError as ke:
+            logger.info(f'Missing expected key in response: {ke}')
+            return [], SourceExecutionReport('failed', 'invalid-response')
+        except Exception as e:
+            logger.info(f'Unexpected error: {e}')
+            return [], SourceExecutionReport('failed', 'unexpected-error')
+        return list(data), None
+
+    async def process(self, proxy: bool = False) -> SourceExecutionReport | None:
+        self.proxy = proxy
+        try:
+            async with asyncio.timeout(self.RUNTIME_SECONDS):
+                data, report = await self.do_search()
+        except TimeoutError:
+            data = []
+            report = SourceExecutionReport('failed', 'runtime-limit')
+        self.data = data
+        return report
+
+    async def get_hostnames(self) -> list:
+        return self.data

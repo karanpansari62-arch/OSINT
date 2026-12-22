@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -88,7 +88,7 @@ async def stream_unified_pipeline(
     q = query.strip()
     qtype = detect_target_type(q)
     active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "dnsrecon", "fierce", "bluto", "xray", "aquatone"
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "theharvester", "dnsrecon", "fierce", "bluto", "xray", "aquatone"
     }
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
@@ -194,6 +194,30 @@ async def stream_unified_pipeline(
             summary["assets"] += len(sites) + len(pkgs)
             yield _sse("tool_data", {"tool": "spiderdal", "data": dal})
             yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+        harv_hosts: List[str] = []
+        if "theharvester" in active:
+            yield _sse("stage", {"tool": "theharvester", "state": "running"})
+            try:
+                hr = await theharvester_tool.run_harvest(
+                    domain=q,
+                    sources=["crtsh", "hackertarget", "rapiddns", "certspotter"],
+                    limit=150,
+                    quiet=True,
+                    timeout_s=60,
+                )
+                for h in (hr.get("host_names") or []):
+                    harv_hosts.append(h)
+                    register_domain(h, "theharvester", graph.root_id, "harvested_host")
+                for e in (hr.get("emails") or []):
+                    if e.get("email"):
+                        register_email(e["email"], "theharvester", graph.root_id, "harvested_email")
+                summary["assets"] += len(harv_hosts)
+                summary["emails"] = len(discovered_emails)
+                yield _sse("tool_data", {"tool": "theharvester", "data": hr})
+                yield _sse("stage", {"tool": "theharvester", "state": "done" if hr.get("ok") else "error", "count": len(harv_hosts) + len(hr.get("emails") or [])})
+            except Exception as exc:
+                yield _sse("tool_data", {"tool": "theharvester", "data": {"error": str(exc), "hosts": [], "emails": []}})
+                yield _sse("stage", {"tool": "theharvester", "state": "error", "count": 0})
         dns_hosts: List[str] = []
         if "dnsrecon" in active:
             yield _sse("stage", {"tool": "dnsrecon", "state": "running"})
@@ -259,7 +283,7 @@ async def stream_unified_pipeline(
         if "aquatone" in active:
             yield _sse("stage", {"tool": "aquatone", "state": "running"})
             aq_targets = [q]
-            for xh in (xray_hosts + dns_hosts + fierce_hosts + bluto_hosts):
+            for xh in (harv_hosts + xray_hosts + dns_hosts + fierce_hosts + bluto_hosts):
                 if xh not in aq_targets and len(aq_targets) < 4:
                     aq_targets.append(xh)
             aq = await aquatone_tool.scan_targets(aq_targets, ports_preset="small", take_screenshots=True)

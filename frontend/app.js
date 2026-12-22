@@ -25,6 +25,7 @@
     sylva: 'Sylva',
     wmn: 'WhatsMyName',
     email_verify: 'Email Check',
+    theharvester: 'theHarvester',
     aquatone: 'Aquatone',
     xray: 'XRay',
     dnsrecon: 'DNSRecon',
@@ -81,6 +82,7 @@
     if (view === 'sylva') loadSylvaMeta();
     if (view === 'wmn') loadWmnStats();
     if (view === 'email_verify') loadEvMeta();
+    if (view === 'theharvester') loadThMeta();
     if (view === 'aquatone') loadAqMeta();
     if (view === 'xray') loadXrayMeta();
     if (view === 'dnsrecon') loadDrMeta();
@@ -1142,6 +1144,11 @@
       const md = (d.data && d.data.data) || d.data || {};
       $('#myInput').value = d.target || '';
       renderMyResults(md);
+    } else if (d.module === 'theharvester') {
+      switchView('theharvester');
+      const hd = (d.data && d.data.data) || d.data || {};
+      $('#thInput').value = d.target || '';
+      renderThResult(hd);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1819,6 +1826,7 @@
     sylva_phone: 'Phone',
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
+    theharvester: 'theHarvester',
     dnsrecon: 'DNSRecon',
     fierce: 'Fierce',
     bluto: 'Bluto',
@@ -2195,6 +2203,16 @@
           'SpiderDAL Assets',
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      } else if (tool === 'theharvester') {
+        const hs = d.host_names || [];
+        const ems = d.emails || [];
+        addPipeIntelCard(
+          'theHarvester OSINT',
+          `${chainTag}<span class="meta-tag">${hs.length} hosts · ${ems.length} emails</span>`,
+          hs.length || ems.length
+            ? `<div class="chip-list">${ems.slice(0, 8).map((e) => `<span class="chip">${esc(e.email)}${e.disposable ? ' [TEMP]' : ''}</span>`).join('')}${hs.slice(0, 12).map((h) => `<span class="chip">${esc(h)}</span>`).join('')}</div>`
+            : '<div class="muted">No hosts or emails returned</div>'
         );
       } else if (tool === 'dnsrecon') {
         const byType = d.by_type || {};
@@ -3232,6 +3250,145 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspace: 'default', payload: { query: $('#myInput').value.trim(), profiles: [], graph: { nodes } } }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  // --- theHarvester 4.11.1 Plugin Tool (55 sources + JSON + Pipeline Pivots) ---
+  let thLastData = null;
+  let thLoadedSources = false;
+  const TH_DEFAULT_SRC = new Set(['crtsh', 'hackertarget', 'rapiddns', 'certspotter', 'otx']);
+
+  async function loadThMeta() {
+    try {
+      const r = await fetch('/api/tools/theharvester/meta');
+      const m = await r.json();
+      $('#thMeta').textContent = `v${m.version} · ${m.sources_count} sources · ${m.cli_ready ? 'cli OK' : 'no cli'}`;
+      if (!thLoadedSources && Array.isArray(m.free_sources)) {
+        thLoadedSources = true;
+        const freeSet = new Set(m.free_sources);
+        const list = [...m.free_sources, ...(m.sources || []).filter((s) => !freeSet.has(s))];
+        $('#thSources').innerHTML = list.map((s) => {
+          const chk = TH_DEFAULT_SRC.has(s);
+          return `<label class="toggle-chip${chk ? ' active' : ''}" title="${freeSet.has(s) ? 'no key' : 'api key'}"><input type="checkbox" value="${esc(s)}"${chk ? ' checked' : ''} /> ${esc(s)}${freeSet.has(s) ? '' : '*'}</label>`;
+        }).join('');
+        $('#thSources').addEventListener('change', (ev) => {
+          const inp = ev.target;
+          if (inp && inp.type === 'checkbox') inp.parentElement.classList.toggle('active', inp.checked);
+        });
+      }
+    } catch { /* ignore */ }
+  }
+
+  function renderThResult(data) {
+    thLastData = data || {};
+    const hosts = thLastData.hosts || [];
+    const hostNames = thLastData.host_names || [];
+    const emails = thLastData.emails || [];
+    const ips = thLastData.ips || [];
+    const asns = thLastData.asns || [];
+    const urls = thLastData.interesting_urls || [];
+    const takeovers = thLastData.takeovers || [];
+    const people = thLastData.people || [];
+
+    $('#thStats').classList.remove('hidden');
+    $('#thStatHosts').textContent = hostNames.length || hosts.length;
+    $('#thStatEmails').textContent = emails.length;
+    $('#thStatIps').textContent = ips.length;
+    $('#thStatAsns').textContent = asns.length;
+
+    $('#btnThToAq').classList.toggle('hidden', !hostNames.length);
+    $('#btnThToRn').classList.toggle('hidden', !hostNames.length && !emails.length);
+
+    $('#thEmailsCard').classList.toggle('hidden', !emails.length);
+    $('#thEmailsBody').innerHTML = emails.map((e) => `
+      <tr>
+        <td class="mono">${esc(e.email)}</td>
+        <td>${e.disposable ? '<span class="pill pill-red">TEMP</span>' : '<span class="muted">—</span>'}</td>
+        <td class="checks">
+          <button class="btn btn-xs btn-ghost" onclick="window._pivotTool('email_verify', '${esc(e.email)}')">→ Check</button>
+          <button class="btn btn-xs btn-ghost" onclick="window._pivotTool('email', '${esc(e.email)}')">→ GHunt</button>
+        </td>
+      </tr>`).join('');
+
+    $('#thHostsCard').classList.toggle('hidden', !hosts.length);
+    $('#thHostsBody').innerHTML = hosts.map((h) => `
+      <tr>
+        <td class="mono"><a href="https://${esc(h.host)}" target="_blank">${esc(h.host)}</a></td>
+        <td class="mono">${esc(h.ip || '—')}</td>
+        <td><button class="btn btn-xs btn-ghost" onclick="window._xrayPivotAq('${esc(h.host)}')">→ Aq</button></td>
+      </tr>`).join('');
+
+    const extras = [];
+    if (takeovers.length) extras.push(`<div class="mb-md"><strong style="color:var(--accent);">Takeovers (${takeovers.length})</strong><div class="chip-list mt-sm">${takeovers.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div></div>`);
+    if (asns.length) extras.push(`<div class="mb-md"><strong>ASNs (${asns.length})</strong><div class="chip-list mt-sm">${asns.map((a) => `<span class="chip">${esc(a)}</span>`).join('')}</div></div>`);
+    if (people.length) extras.push(`<div class="mb-md"><strong>People (${people.length})</strong><div class="chip-list mt-sm">${people.map((p) => `<span class="chip">${esc(p)}</span>`).join('')}</div></div>`);
+    if (urls.length) extras.push(`<div><strong>URLs (${urls.length})</strong><div class="stack-gap mt-sm">${urls.slice(0, 20).map((u) => `<a class="mono" href="${esc(u)}" target="_blank">${esc(u)}</a>`).join('')}</div></div>`);
+    if (extras.length) {
+      $('#thExtraCard').classList.remove('hidden');
+      $('#thExtraCard').innerHTML = extras.join('');
+    } else if (!hosts.length && !emails.length && (thLastData.error || thLastData.stdout)) {
+      $('#thExtraCard').classList.remove('hidden');
+      $('#thExtraCard').innerHTML = `<pre>${esc(thLastData.error || thLastData.stdout)}</pre>`;
+    } else {
+      $('#thExtraCard').classList.add('hidden');
+    }
+  }
+
+  $('#btnRunTh').addEventListener('click', async () => {
+    const domain = $('#thInput').value.trim();
+    if (!domain) return toast('DOMAIN REQUIRED');
+    const sources = $$('#thSources input[type="checkbox"]:checked').map((el) => el.value);
+    if (!sources.length) return toast('SELECT A SOURCE');
+    const btn = $('#btnRunTh');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/theharvester/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain,
+          sources,
+          limit: parseInt($('#thLimit').value, 10) || 200,
+          dns_resolve: $('#thResolve').checked,
+          dns_lookup: $('#thDns').checked,
+          takeover: $('#thTakeover').checked,
+          shodan: $('#thShodan').checked,
+        }),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'HARVESTER ERROR');
+      renderThResult(res.data || {});
+      state.lastModule = 'theharvester';
+      state.lastResult = res;
+      toast(`HARVESTER · ${((res.data || {}).host_names || []).length} HOSTS · ${((res.data || {}).emails || []).length} EMAILS`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnThToAq').addEventListener('click', () => {
+    const hs = ((thLastData && thLastData.host_names) || []).slice(0, 15);
+    if (!hs.length) return;
+    switchView('aquatone');
+    $('#aqInput').value = hs.join('\n');
+    toast(`LOADED ${hs.length} HOSTS IN AQUATONE`);
+  });
+
+  $('#btnThToRn').addEventListener('click', async () => {
+    const hs = (thLastData && thLastData.host_names) || [];
+    const ems = (thLastData && thLastData.emails) || [];
+    if (!hs.length && !ems.length) return;
+    const nodes = [
+      ...hs.map((h) => ({ id: `domain:${h}`, label: h, type: 'domain', source: 'theharvester', url: `https://${h}` })),
+      ...ems.map((e) => ({ id: `email:${e.email}`, label: e.disposable ? `${e.email} [TEMP]` : e.email, type: 'email', source: 'theharvester' })),
+    ];
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload: { query: $('#thInput').value.trim(), profiles: [], graph: { nodes } } }),
     });
     const d = await r.json();
     if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);

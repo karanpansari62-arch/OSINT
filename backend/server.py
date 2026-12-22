@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -479,6 +479,40 @@ async def api_maryam_search(req: MaryamSearchRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "module": "maryam", "target": req.query, "data": data}
+
+
+class HarvesterScanRequest(BaseModel):
+    domain: str = Field(..., min_length=1, max_length=255)
+    sources: Optional[list[str]] = None
+    limit: int = Field(default=200, ge=10, le=500)
+    dns_resolve: bool = False
+    dns_lookup: bool = False
+    takeover: bool = False
+    shodan: bool = False
+    quiet: bool = True
+
+
+@app.get("/api/tools/theharvester/meta")
+async def api_harvester_meta() -> Dict[str, Any]:
+    return theharvester_tool.get_meta()
+
+
+@app.post("/api/tools/theharvester/scan")
+async def api_harvester_scan(req: HarvesterScanRequest) -> Dict[str, Any]:
+    try:
+        data = await theharvester_tool.run_harvest(
+            domain=req.domain,
+            sources=req.sources,
+            limit=req.limit,
+            dns_resolve=req.dns_resolve,
+            dns_lookup=req.dns_lookup,
+            takeover=req.takeover,
+            shodan=req.shodan,
+            quiet=req.quiet,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": bool(data.get("ok")), "module": "theharvester", "target": data.get("domain") or req.domain, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

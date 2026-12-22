@@ -68,5 +68,10 @@
     "url": "https://github.com/saeeddhqan/Maryam.git",
     "commit": "2bb4ea2c54da6fa77631ae5e87fc198221f3f204",
     "branch": "master"
+  },
+  "theHarvester": {
+    "url": "https://github.com/laramies/theHarvester.git",
+    "commit": "c75503409ee017e46504bbd2407e81eeadd474bb",
+    "branch": "master"
   }
 }

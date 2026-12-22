@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=maryam1" />
+  <link rel="stylesheet" href="/static/styles.css?v=harv1" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +90,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="wmn" checked /> WhatsMyName</label>
             <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
+            <label class="toggle-chip active"><input type="checkbox" value="theharvester" checked /> theHarvester</label>
             <label class="toggle-chip active"><input type="checkbox" value="dnsrecon" checked /> DNSRecon</label>
             <label class="toggle-chip active"><input type="checkbox" value="fierce" checked /> Fierce</label>
             <label class="toggle-chip active"><input type="checkbox" value="bluto" checked /> Bluto</label>
@@ -929,6 +930,60 @@
         </div>
       </section>
 
+      <!-- BUILT-IN TOOL: THEHARVESTER -->
+      <section class="view" id="view-theharvester">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="thInput" class="input input-lg" type="text" placeholder="example.com" autocomplete="off" />
+            <button id="btnRunTh" class="btn btn-primary btn-lg">Run</button>
+          </div>
+          <div class="toolbar-row">
+            <div class="checks">
+              <input id="thLimit" class="input input-sm" type="number" min="10" max="500" value="200" style="width:74px;padding:5px 8px;" title="Result limit" />
+              <label class="checkbox-inline"><input type="checkbox" id="thResolve" /> Resolve (-r)</label>
+              <label class="checkbox-inline"><input type="checkbox" id="thDns" /> DNS (-n)</label>
+              <label class="checkbox-inline"><input type="checkbox" id="thTakeover" /> Takeover (-t)</label>
+              <label class="checkbox-inline"><input type="checkbox" id="thShodan" /> Shodan (-s)</label>
+              <span class="meta-tag" id="thMeta">—</span>
+            </div>
+            <div class="checks">
+              <button class="btn btn-xs btn-ghost hidden" id="btnThToAq">All → Aquatone</button>
+              <button class="btn btn-xs btn-primary-outline hidden" id="btnThToRn">Sync → Recon-ng</button>
+            </div>
+          </div>
+          <div class="chip-list mt-md" id="thSources"></div>
+        </div>
+
+        <div class="kpi-strip hidden" id="thStats">
+          <div class="kpi-cell"><div class="kpi-label">Hosts</div><div class="kpi-value" id="thStatHosts" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Emails</div><div class="kpi-value" id="thStatEmails" style="color:var(--accent);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">IPs</div><div class="kpi-value" id="thStatIps">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">ASNs</div><div class="kpi-value" id="thStatAsns">0</div></div>
+        </div>
+
+        <div id="thEmailsCard" class="sheet hidden" style="padding:0;">
+          <div class="sheet-head" style="padding:12px 14px 0;"><h2>Emails</h2></div>
+          <div class="table-wrap" style="border:none;max-height:300px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Email</th><th>Flag</th><th></th></tr></thead>
+              <tbody id="thEmailsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="thHostsCard" class="sheet hidden" style="padding:0;">
+          <div class="sheet-head" style="padding:12px 14px 0;"><h2>Hosts & Subdomains</h2></div>
+          <div class="table-wrap" style="border:none;max-height:460px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Host</th><th>IP</th><th></th></tr></thead>
+              <tbody id="thHostsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="thExtraCard" class="sheet hidden"></div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -980,6 +1035,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=maryam1"></script>
+  <script src="/static/app.js?v=harv1"></script>
 </body>
 </html>
