@@ -282,58 +282,39 @@ pre {
 /* ============================================================================
    Main Editorial Workspace
    ============================================================================ */
-.main {
-  padding: 20px 40px 56px;
-  max-width: 1380px;
-  width: 100%;
+.nav-sep {
+  height: 1px;
+  background: var(--rule-strong);
+  margin: 12px 6px;
 }
 
-.folio-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--subtle);
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule);
-  margin-bottom: 22px;
-  text-transform: uppercase;
+.main {
+  padding: 26px 36px 48px;
+  max-width: 1380px;
+  width: 100%;
 }
 
 .topbar {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 20px;
-  padding-bottom: 20px;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
   border-bottom: 2px solid var(--ink);
-  margin-bottom: 28px;
+  margin-bottom: 22px;
   flex-wrap: wrap;
 }
 
 .topbar h1 {
   font-family: var(--serif);
-  font-size: 42px;
+  font-size: 34px;
   font-weight: 700;
-  letter-spacing: -0.028em;
-  line-height: 1.02;
+  letter-spacing: -0.025em;
+  line-height: 1;
   color: var(--ink);
 }
 
-.topbar p {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 14.5px;
-  color: var(--muted);
-  margin-top: 8px;
-  max-width: 680px;
-}
-
-.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-
-.view { display: none; flex-direction: column; gap: 24px; }
+.view { display: none; flex-direction: column; gap: 18px; }
 .view.active { display: flex; animation: fadeIn .2s ease; }
 
 @keyframes fadeIn {
@@ -618,11 +599,15 @@ pre {
 /* ============================================================================
    Module Index Grid (Overview)
    ============================================================================ */
+.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.sidebar-compact .brand { padding-bottom: 14px; margin-bottom: 14px; }
 .module-grid {
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  box-shadow: var(--shadow-sheet);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-top: 1px solid var(--rule);
-  border-left: 1px solid var(--rule);
 }
 
 .module-card {

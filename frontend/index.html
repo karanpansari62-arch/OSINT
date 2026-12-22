@@ -3,36 +3,31 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GHunt Dossier — Swiss Editorial Edition</title>
-  <link rel="stylesheet" href="/static/styles.css?v=swiss1" />
+  <title>GHUNT</title>
+  <link rel="stylesheet" href="/static/styles.css?v=cyber1" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Swiss Editorial Left Index Rail -->
+    <!-- Sidebar -->
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-kicker">INDEX · VOL. II</div>
         <div class="brand-row">
           <div class="brand-mark">GH</div>
           <div>
-            <div class="brand-name">GHunt</div>
-            <div class="brand-sub" id="brandEdition">Spider Edition</div>
+            <div class="brand-name">GHUNT</div>
+            <div class="brand-sub" id="brandEdition">2.3.4</div>
           </div>
         </div>
       </div>
 
-      <nav class="nav" aria-label="Primary modules">
-        <div class="nav-group-label">Overview</div>
+      <nav class="nav" aria-label="Tools">
         <button class="nav-item active" data-view="overview">
           <span class="nav-num">01</span>
-          <span class="nav-text">Dossier Desk</span>
-          <span class="nav-tag" id="navVersion">—</span>
+          <span class="nav-text">Home</span>
         </button>
-
-        <div class="nav-group-label">Intelligence Modules</div>
         <button class="nav-item" data-view="email">
           <span class="nav-num">02</span>
-          <span class="nav-text">Email Lookup</span>
+          <span class="nav-text">Email</span>
         </button>
         <button class="nav-item" data-view="gaia">
           <span class="nav-num">03</span>
@@ -40,237 +35,190 @@
         </button>
         <button class="nav-item" data-view="drive">
           <span class="nav-num">04</span>
-          <span class="nav-text">Drive Metadata</span>
+          <span class="nav-text">Drive</span>
         </button>
         <button class="nav-item" data-view="geolocate">
           <span class="nav-num">05</span>
-          <span class="nav-text">BSSID Geolocate</span>
+          <span class="nav-text">BSSID</span>
         </button>
         <button class="nav-item" data-view="spiderdal">
           <span class="nav-num">06</span>
           <span class="nav-text">SpiderDAL</span>
-          <span class="nav-tag nav-tag-live">LIVE</span>
         </button>
-
-        <div class="nav-group-label">System &amp; Archive</div>
+        <div class="nav-sep"></div>
         <button class="nav-item" data-view="session">
           <span class="nav-num">07</span>
-          <span class="nav-text">Session / Login</span>
+          <span class="nav-text">Session</span>
           <span class="nav-tag" id="navSessionBadge">—</span>
         </button>
         <button class="nav-item" data-view="dossiers">
           <span class="nav-num">08</span>
-          <span class="nav-text">Saved Dossiers</span>
+          <span class="nav-text">Saved</span>
           <span class="nav-tag" id="navDossiersCount">0</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
         <div class="footer-status-row">
-          <span class="footer-source">mxrch / GHunt</span>
-          <span class="status-stamp" id="sideAuthPill">Checking</span>
+          <span class="footer-source" id="navVersion">v—</span>
+          <span class="status-stamp" id="sideAuthPill">...</span>
         </div>
-        <p class="disclaimer">Authorized security research &amp; self-audit only. Runs strictly on localhost.</p>
       </div>
     </aside>
 
-    <!-- Main Editorial Canvas -->
+    <!-- Main -->
     <main class="main">
-      <!-- Top Running Folio -->
-      <div class="folio-bar">
-        <span>ISSUE № 01 · GOOGLE INTELLIGENCE DESK</span>
-        <span id="folioDate">LOCAL ARCHIVE</span>
-      </div>
-
-      <!-- Masthead Header -->
       <header class="topbar">
-        <div class="topbar-copy">
-          <h1 id="pageTitle">Dossier Desk</h1>
-          <p id="pageSubtitle">Offensive Google Intelligence Framework — unified Swiss editorial console for all 6 GHunt modules.</p>
-        </div>
+        <h1 id="pageTitle">Home</h1>
         <div class="topbar-actions">
-          <button class="btn btn-primary-outline" id="btnSaveDossier">Save Dossier</button>
-          <button class="btn btn-ghost" id="btnExportJson">Export JSON</button>
+          <button class="btn btn-primary-outline" id="btnSaveDossier">Save</button>
+          <button class="btn btn-ghost" id="btnExportJson">JSON</button>
           <button class="btn btn-ghost" id="btnRefreshStatus">Refresh</button>
         </div>
       </header>
 
-      <!-- VIEW 01: OVERVIEW -->
+      <!-- 01: HOME -->
       <section class="view active" id="view-overview">
         <div class="kpi-strip">
           <div class="kpi-cell">
-            <div class="kpi-label">01 / Engine</div>
+            <div class="kpi-label">Engine</div>
             <div class="kpi-value" id="kpiVersion">—</div>
-            <div class="kpi-sub">mxrch/GHunt · Spider Edition</div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">02 / CLI Binary</div>
+            <div class="kpi-label">CLI</div>
             <div class="kpi-value" id="kpiCli">—</div>
-            <div class="kpi-sub" id="kpiCliPath">Detecting binary…</div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">03 / Google Session</div>
+            <div class="kpi-label">Session</div>
             <div class="kpi-value" id="kpiSession">—</div>
-            <div class="kpi-sub" id="kpiSessionSub">~/.malfrats/ghunt/creds.m</div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">04 / Saved Dossiers</div>
+            <div class="kpi-label">Saved</div>
             <div class="kpi-value" id="kpiDossiers">0</div>
-            <div class="kpi-sub">Archived in local SQLite</div>
           </div>
         </div>
 
-        <!-- Quick Dispatch Strip -->
         <div class="dispatch-box">
-          <div class="section-kicker">Quick Dispatch · Auto-Detects Target Type</div>
           <div class="dispatch-row">
-            <input id="quickInput" class="input input-lg" type="text" placeholder="Paste Google email, Gaia ID, Drive link/ID, Wi-Fi BSSID, or domain…" />
+            <input id="quickInput" class="input input-lg" type="text" placeholder="Email / Gaia ID / Drive URL / BSSID / Domain" />
             <select id="quickModule" class="select select-lg">
-              <option value="email">Email Lookup</option>
+              <option value="email">Email</option>
               <option value="gaia">Gaia ID</option>
-              <option value="drive">Drive Metadata</option>
-              <option value="geolocate">BSSID Geolocate</option>
-              <option value="spiderdal">SpiderDAL (Domain)</option>
+              <option value="drive">Drive</option>
+              <option value="geolocate">BSSID</option>
+              <option value="spiderdal">SpiderDAL</option>
             </select>
-            <button id="btnQuickRun" class="btn btn-primary btn-lg">Open Dossier →</button>
+            <button id="btnQuickRun" class="btn btn-primary btn-lg">Run →</button>
           </div>
-          <p class="dispatch-note">Detects emails, Google Drive URLs, numeric Gaia IDs, MAC addresses, and domain names automatically.</p>
         </div>
 
-        <div class="sheet">
-          <div class="sheet-head">
-            <h2>Official GHunt Modules</h2>
-            <span class="meta-tag">6 / 6 Integrated</span>
-          </div>
-          <div class="module-grid" id="overviewModules"></div>
-        </div>
+        <div class="module-grid" id="overviewModules"></div>
 
-        <div class="sheet">
+        <div class="sheet hidden" id="overviewRecentWrap">
           <div class="sheet-head">
-            <h2>Recent Archive Entries</h2>
-            <button class="btn btn-xs btn-ghost" data-jump="dossiers">View Full Archive →</button>
+            <h2>Recent</h2>
+            <button class="btn btn-xs btn-ghost" data-jump="dossiers">All →</button>
           </div>
-          <div id="overviewRecent" class="stack-gap">
-            <div class="empty-state">No dossiers archived yet. Run any GHunt module and select Save Dossier.</div>
-          </div>
+          <div id="overviewRecent" class="stack-gap"></div>
         </div>
       </section>
 
-      <!-- VIEW 02: EMAIL -->
+      <!-- 02: EMAIL -->
       <section class="view" id="view-email">
         <div class="dispatch-box">
-          <div class="section-kicker">Module 02 · ghunt email &lt;address&gt; --json</div>
           <div class="dispatch-row dispatch-row-2">
             <input id="emailInput" class="input input-lg" type="email" placeholder="target@gmail.com" />
-            <button id="btnRunEmail" class="btn btn-primary btn-lg">Run Email Lookup</button>
+            <button id="btnRunEmail" class="btn btn-primary btn-lg">Run</button>
           </div>
-          <p class="dispatch-note">Compiles a complete editorial dossier: Portrait &amp; Cover, Gaia ID, Investigation Timeline, Google Services Matrix, Chat/Google+, Play Games, Maps &amp; Calendar.</p>
         </div>
-        <div id="emailOutput" class="stack-gap">
-          <div class="sheet empty-state">Enter a Google email address above to compile the subject dossier.</div>
-        </div>
+        <div id="emailOutput" class="stack-gap"></div>
       </section>
 
-      <!-- VIEW 03: GAIA ID -->
+      <!-- 03: GAIA ID -->
       <section class="view" id="view-gaia">
         <div class="dispatch-box">
-          <div class="section-kicker">Module 03 · ghunt gaia &lt;gaia_id&gt; --json</div>
           <div class="dispatch-row dispatch-row-2">
-            <input id="gaiaInput" class="input input-lg" type="text" placeholder="e.g. 1049823489023489023" />
-            <button id="btnRunGaia" class="btn btn-primary btn-lg">Run Gaia Lookup</button>
+            <input id="gaiaInput" class="input input-lg" type="text" placeholder="Gaia ID" />
+            <button id="btnRunGaia" class="btn btn-primary btn-lg">Run</button>
           </div>
-          <p class="dispatch-note">Resolves public Google account metadata, last edit timestamp, activated services, Chat/Google+ records &amp; Maps contributor stats.</p>
         </div>
-        <div id="gaiaOutput" class="stack-gap">
-          <div class="sheet empty-state">Enter a numeric Google Gaia ID to generate the profile report.</div>
-        </div>
+        <div id="gaiaOutput" class="stack-gap"></div>
       </section>
 
-      <!-- VIEW 04: DRIVE -->
+      <!-- 04: DRIVE -->
       <section class="view" id="view-drive">
         <div class="dispatch-box">
-          <div class="section-kicker">Module 04 · ghunt drive &lt;file_id&gt; --json</div>
           <div class="dispatch-row dispatch-row-2">
-            <input id="driveInput" class="input input-lg" type="text" placeholder="Paste Google Drive URL or File / Folder ID…" />
-            <button id="btnRunDrive" class="btn btn-primary btn-lg">Inspect Drive Item</button>
+            <input id="driveInput" class="input input-lg" type="text" placeholder="Drive URL or File / Folder ID" />
+            <button id="btnRunDrive" class="btn btn-primary btn-lg">Run</button>
           </div>
-          <p class="dispatch-note">Extracts title, MIME type, MD5 checksum, timestamps, link-sharing roles, source application, owners/writers/readers, comments &amp; capabilities.</p>
         </div>
-        <div id="driveOutput" class="stack-gap">
-          <div class="sheet empty-state">Paste a Drive link or ID to produce a document intelligence report.</div>
-        </div>
+        <div id="driveOutput" class="stack-gap"></div>
       </section>
 
-      <!-- VIEW 05: GEOLOCATE -->
+      <!-- 05: BSSID -->
       <section class="view" id="view-geolocate">
         <div class="dispatch-box">
-          <div class="section-kicker">Module 05 · ghunt geolocate</div>
           <div class="underline-tabs" id="geoTabs">
-            <button class="utab active" data-geo="single">Single BSSID (-b)</button>
-            <button class="utab" data-geo="batch">Batch JSON Request (-f)</button>
+            <button class="utab active" data-geo="single">BSSID</button>
+            <button class="utab" data-geo="batch">JSON</button>
           </div>
           <div id="geoSinglePane" class="mt-md">
             <div class="dispatch-row dispatch-row-2">
-              <input id="bssidInput" class="input input-lg" type="text" placeholder="e.g. 30:86:2d:c4:29:d0" />
-              <button id="btnRunBssid" class="btn btn-primary btn-lg">Geolocate BSSID</button>
+              <input id="bssidInput" class="input input-lg" type="text" placeholder="30:86:2d:c4:29:d0" />
+              <button id="btnRunBssid" class="btn btn-primary btn-lg">Run</button>
             </div>
           </div>
           <div id="geoBatchPane" class="mt-md hidden">
-            <textarea id="bssidBatchInput" class="input textarea" rows="6" placeholder='{"wifiAccessPoints": [{"macAddress": "30:86:2d:c4:29:d0", "signalStrength": -43}]}'></textarea>
-            <div class="toolbar-row">
-              <span class="dispatch-note">Google Geolocation API request body passed directly to <code>ghunt geolocate -f</code>.</span>
-              <button id="btnRunBssidBatch" class="btn btn-primary">Geolocate Batch JSON</button>
+            <textarea id="bssidBatchInput" class="input textarea" rows="5" placeholder='{"wifiAccessPoints":[{"macAddress":"30:86:2d:c4:29:d0","signalStrength":-43}]}'></textarea>
+            <div class="toolbar-row" style="justify-content:flex-end;">
+              <button id="btnRunBssidBatch" class="btn btn-primary">Run</button>
             </div>
           </div>
         </div>
-        <div id="geoOutput" class="stack-gap">
-          <div class="sheet empty-state">Enter a Wi-Fi BSSID MAC address to triangulate coordinates and street address.</div>
-        </div>
+        <div id="geoOutput" class="stack-gap"></div>
       </section>
 
-      <!-- VIEW 06: SPIDERDAL -->
+      <!-- 06: SPIDERDAL -->
       <section class="view" id="view-spiderdal">
         <div class="dispatch-box">
-          <div class="section-kicker">Module 06 · ghunt spiderdal · Works Without Login</div>
           <div class="form-grid-dal">
             <div class="field">
-              <label>Website / Domain</label>
-              <input id="dalUrl" class="input" type="text" placeholder="e.g. cash.app or google.com" />
+              <label>Domain</label>
+              <input id="dalUrl" class="input" type="text" placeholder="cash.app" />
             </div>
             <div class="field">
-              <label>Or Android Package</label>
+              <label>Package</label>
               <input id="dalPkg" class="input" type="text" placeholder="com.squareup.cash" />
             </div>
             <div class="field">
-              <label>SHA256 Fingerprint</label>
-              <input id="dalFp" class="input" type="text" placeholder="21:A7:46:75:…" />
+              <label>SHA256</label>
+              <input id="dalFp" class="input" type="text" placeholder="21:A7:46:..." />
             </div>
           </div>
           <div class="toolbar-row">
             <div class="checks">
-              <label class="checkbox-inline"><input type="checkbox" id="dalStrict" /> Strict domain (skip www.)</label>
-              <label class="checkbox-inline">Depth:
-                <select id="dalRounds" class="select select-sm">
-                  <option value="1">1 Round</option>
-                  <option value="2">2 Rounds</option>
-                  <option value="3" selected>3 Rounds</option>
-                  <option value="4">4 Rounds</option>
-                </select>
-              </label>
+              <label class="checkbox-inline"><input type="checkbox" id="dalStrict" /> Strict</label>
+              <select id="dalRounds" class="select select-sm">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3" selected>3</option>
+                <option value="4">4</option>
+              </select>
             </div>
-            <button id="btnRunDal" class="btn btn-primary">Spider Asset Links →</button>
+            <button id="btnRunDal" class="btn btn-primary">Run</button>
           </div>
         </div>
 
         <div class="sheet">
           <div class="sheet-head">
-            <h2>Asset Relationship Sheet</h2>
+            <h2>Graph</h2>
             <div class="filter-row">
-              <span class="meta-tag" id="dalGraphStats">0 nodes · 0 edges</span>
+              <span class="meta-tag" id="dalGraphStats">0 · 0</span>
               <span class="legend"><i class="dot dot-target"></i>Target</span>
-              <span class="legend"><i class="dot dot-domain"></i>Web Site</span>
-              <span class="legend"><i class="dot dot-android"></i>Android App</span>
-              <button class="btn btn-xs btn-ghost" id="btnDalRelayout">Re-layout</button>
+              <span class="legend"><i class="dot dot-domain"></i>Site</span>
+              <span class="legend"><i class="dot dot-android"></i>App</span>
+              <button class="btn btn-xs btn-ghost" id="btnDalRelayout">Reset</button>
             </div>
           </div>
           <div class="graph-canvas-wrap">
@@ -282,47 +230,36 @@
         <div id="dalOutput" class="two-col"></div>
       </section>
 
-      <!-- VIEW 07: SESSION / LOGIN -->
+      <!-- 07: SESSION -->
       <section class="view" id="view-session">
         <div class="two-col">
           <div class="sheet">
             <div class="sheet-head">
-              <h2>Local GHunt Session</h2>
-              <button class="btn btn-xs btn-ghost" id="btnSessionRecheck">Re-check</button>
+              <h2>Status</h2>
+              <button class="btn btn-xs btn-ghost" id="btnSessionRecheck">Check</button>
             </div>
             <div id="sessionDetails" class="stack-gap"></div>
           </div>
           <div class="sheet">
             <div class="sheet-head">
-              <h2>CLI Authentication</h2>
-              <span class="meta-tag">ghunt login</span>
+              <h2>Auth CLI</h2>
             </div>
-            <p class="muted mb-md">GHunt keeps your Google session locally at <code>~/.malfrats/ghunt/creds.m</code>. Credential contents are never exposed to the browser.</p>
-            <div class="rule-block">
-              <div class="block-label">Login or Refresh Session</div>
-              <pre>ghunt login</pre>
-            </div>
-            <div class="rule-block mt-md">
-              <div class="block-label">Clear Saved Credentials</div>
-              <pre>ghunt login --clean</pre>
-            </div>
-            <div class="rule-block mt-md">
-              <div class="block-label">Upstream Repository</div>
-              <div id="sessionManifest" class="muted"></div>
-            </div>
+            <pre>ghunt login</pre>
+            <pre class="mt-sm">ghunt login --clean</pre>
+            <div id="sessionManifest" class="hidden"></div>
           </div>
         </div>
       </section>
 
-      <!-- VIEW 08: SAVED DOSSIERS -->
+      <!-- 08: SAVED -->
       <section class="view" id="view-dossiers">
         <div class="sheet">
           <div class="sheet-head">
-            <h2>Saved Dossiers Archive</h2>
+            <h2>Saved</h2>
             <button class="btn btn-xs btn-ghost" id="btnReloadDossiers">Refresh</button>
           </div>
           <div id="dossiersList" class="stack-gap">
-            <div class="empty-state">No saved dossiers yet.</div>
+            <div class="empty-state">Empty</div>
           </div>
         </div>
       </section>
@@ -330,6 +267,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=swiss1"></script>
+  <script src="/static/app.js?v=cyber1"></script>
 </body>
 </html>

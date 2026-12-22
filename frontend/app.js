@@ -11,14 +11,14 @@
   };
 
   const VIEW_META = {
-    overview: ['Dossier Desk', 'Offensive Google Intelligence Framework — unified Swiss editorial console for all 6 GHunt modules.'],
-    email: ['Email Lookup', 'Resolve a Google account by email — portrait, Gaia ID, timeline, services matrix, Play Games, Maps & Calendar.'],
-    gaia: ['Gaia ID Lookup', 'Investigate a Google account directly using its numeric Gaia ID.'],
-    drive: ['Drive Metadata', 'Inspect any Google Drive file or folder ID/URL — sharing roles, users, comments & capabilities.'],
-    geolocate: ['BSSID Geolocation', 'Triangulate coordinates and street address from a Wi-Fi BSSID or Google Geolocation JSON body.'],
-    spiderdal: ['SpiderDAL — Asset Links', 'Recursively map linked websites and Android packages via Google Digital Asset Links (no login needed).'],
-    session: ['Session / Login', 'Local GHunt credentials check (~/.malfrats/ghunt/creds.m) without ever printing secret tokens.'],
-    dossiers: ['Saved Dossiers', 'Archival SQLite history with JSON, CSV & Markdown report exports.'],
+    overview: 'Home',
+    email: 'Email',
+    gaia: 'Gaia ID',
+    drive: 'Drive',
+    geolocate: 'BSSID',
+    spiderdal: 'SpiderDAL',
+    session: 'Session',
+    dossiers: 'Saved',
   };
 
   const NODE_COLORS = {
@@ -36,7 +36,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  function toast(msg, ms = 3000) {
+  function toast(msg, ms = 2400) {
     const el = $('#toast');
     el.textContent = msg;
     el.classList.remove('hidden');
@@ -47,24 +47,16 @@
   window._copyText = async (txt) => {
     try {
       await navigator.clipboard.writeText(txt);
-      toast('COPIED: ' + txt);
+      toast('COPIED');
     } catch {
       toast('COPY FAILED');
     }
   };
 
-  // Running folio date
-  const now = new Date();
-  $('#folioDate').textContent = now
-    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    .toUpperCase();
-
   function switchView(view) {
     $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-    const [title, sub] = VIEW_META[view] || ['GHunt Dossier', ''];
-    $('#pageTitle').textContent = title;
-    $('#pageSubtitle').textContent = sub;
+    $('#pageTitle').textContent = VIEW_META[view] || 'GHUNT';
     if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
@@ -142,20 +134,16 @@
       state.status = st;
 
       $('#navVersion').textContent = `v${st.version}`;
-      $('#brandEdition').textContent = st.edition || 'Spider Edition';
+      $('#brandEdition').textContent = st.version;
       $('#kpiVersion').textContent = `v${st.version}`;
-      $('#kpiCli').textContent = st.cli_ready ? 'READY' : 'MISSING';
-      $('#kpiCliPath').textContent = st.cli_binary || 'Run ./scripts/setup.sh';
-      $('#kpiSession').textContent = st.creds_complete ? 'ACTIVE' : 'NEEDED';
-      $('#kpiSessionSub').textContent = st.creds_complete
-        ? `Updated ${(st.creds_updated_at || '').slice(0, 10)}`
-        : 'Run ghunt login in terminal';
+      $('#kpiCli').textContent = st.cli_ready ? 'OK' : 'NO';
+      $('#kpiSession').textContent = st.creds_complete ? 'OK' : 'AUTH';
       $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
       $('#navDossiersCount').textContent = st.dossiers_count ?? 0;
       $('#navSessionBadge').textContent = st.creds_complete ? 'OK' : 'AUTH';
 
       const pill = $('#sideAuthPill');
-      pill.textContent = st.creds_complete ? 'Active' : 'Login';
+      pill.textContent = st.creds_complete ? 'AUTH OK' : 'LOGIN';
       pill.className = `status-stamp ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
 
       $('#overviewModules').innerHTML = (st.modules || [])
@@ -163,12 +151,10 @@
           (m, i) => `
           <div class="module-card" data-open-mod="${esc(m.id)}">
             <div class="module-card-top">
-              <span class="module-card-num">MODULE 0${i + 1}</span>
-              <span class="pill ${m.ready ? 'pill-green' : 'pill-amber'}">${m.ready ? 'READY' : 'SETUP'}</span>
+              <span class="module-card-num">0${i + 1}</span>
+              <span class="pill ${m.ready ? 'pill-green' : 'pill-amber'}">${m.ready ? 'OK' : 'AUTH'}</span>
             </div>
             <div class="module-card-title">${esc(m.name)}</div>
-            <div><code>${esc(m.cmd)}</code></div>
-            <div class="muted">${m.requires_login ? 'Requires Google session' : 'No login required'}</div>
           </div>`
         )
         .join('');
@@ -179,17 +165,14 @@
       const cp = st.creds_parts || {};
       $('#sessionDetails').innerHTML = `
         <div class="kv-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-          <div class="kv-item"><div class="kv-label">CLI Binary</div><div class="kv-val">${esc(st.cli_binary || 'Not found')}</div></div>
-          <div class="kv-item"><div class="kv-label">Credentials Path</div><div class="kv-val">${esc(st.creds_path)}</div></div>
-          <div class="kv-item"><div class="kv-label">File Exists</div><div class="kv-val">${st.creds_exists ? 'YES' : 'NO'}</div></div>
-          <div class="kv-item"><div class="kv-label">Last Updated</div><div class="kv-val">${esc(st.creds_updated_at ? formatPrettyDateTime(st.creds_updated_at) : '—')}</div></div>
+          <div class="kv-item"><div class="kv-label">CLI</div><div class="kv-val">${esc(st.cli_binary || 'Missing')}</div></div>
+          <div class="kv-item"><div class="kv-label">Creds</div><div class="kv-val">${st.creds_exists ? 'FOUND' : 'MISSING'}</div></div>
         </div>
         <div class="chip-list mt-sm">
-          <span class="pill ${cp.cookies ? 'pill-green' : 'pill-red'}">Cookies: ${cp.cookies ? 'OK' : 'Missing'}</span>
-          <span class="pill ${cp.osids ? 'pill-green' : 'pill-red'}">OSIDs: ${cp.osids ? 'OK' : 'Missing'}</span>
-          <span class="pill ${cp.master_token ? 'pill-green' : 'pill-red'}">Master Token: ${cp.master_token ? 'OK' : 'Missing'}</span>
+          <span class="pill ${cp.cookies ? 'pill-green' : 'pill-red'}">Cookies</span>
+          <span class="pill ${cp.osids ? 'pill-green' : 'pill-red'}">OSIDs</span>
+          <span class="pill ${cp.master_token ? 'pill-green' : 'pill-red'}">Token</span>
         </div>
-        <div class="muted mt-sm">Tokens inside <code>creds.m</code> are never sent to the browser or committed to Git.</div>
       `;
 
       const man = st.manifest || {};
@@ -538,14 +521,14 @@
   $('#btnRunEmail').addEventListener('click', () => {
     const target = $('#emailInput').value.trim();
     if (!target) return toast('ENTER AN EMAIL ADDRESS');
-    runPostLookup('/api/ghunt/email', { target }, $('#emailOutput'), $('#btnRunEmail'), 'Compiling…', 'Run Email Lookup', (r) => renderProfileDossier(r, 'email'), 'email', target);
+    runPostLookup('/api/ghunt/email', { target }, $('#emailOutput'), $('#btnRunEmail'), '...', 'Run', (r) => renderProfileDossier(r, 'email'), 'email', target);
   });
   $('#emailInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunEmail').click(); });
 
   $('#btnRunGaia').addEventListener('click', () => {
     const target = $('#gaiaInput').value.trim();
     if (!target) return toast('ENTER A GAIA ID');
-    runPostLookup('/api/ghunt/gaia', { target }, $('#gaiaOutput'), $('#btnRunGaia'), 'Compiling…', 'Run Gaia Lookup', (r) => renderProfileDossier(r, 'gaia'), 'gaia', target);
+    runPostLookup('/api/ghunt/gaia', { target }, $('#gaiaOutput'), $('#btnRunGaia'), '...', 'Run', (r) => renderProfileDossier(r, 'gaia'), 'gaia', target);
   });
   $('#gaiaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunGaia').click(); });
 
@@ -624,7 +607,7 @@
   $('#btnRunDrive').addEventListener('click', () => {
     const target = $('#driveInput').value.trim();
     if (!target) return toast('PASTE A DRIVE URL OR ID');
-    runPostLookup('/api/ghunt/drive', { target }, $('#driveOutput'), $('#btnRunDrive'), 'Inspecting…', 'Inspect Drive Item', renderDriveDossier, 'drive', target);
+    runPostLookup('/api/ghunt/drive', { target }, $('#driveOutput'), $('#btnRunDrive'), '...', 'Run', renderDriveDossier, 'drive', target);
   });
   $('#driveInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunDrive').click(); });
 
@@ -666,12 +649,12 @@
   $('#btnRunBssid').addEventListener('click', () => {
     const bssid = $('#bssidInput').value.trim();
     if (!bssid) return toast('ENTER A BSSID MAC ADDRESS');
-    runPostLookup('/api/ghunt/geolocate', { bssid }, $('#geoOutput'), $('#btnRunBssid'), 'Locating…', 'Geolocate BSSID', renderGeoDossier, 'geolocate', bssid);
+    runPostLookup('/api/ghunt/geolocate', { bssid }, $('#geoOutput'), $('#btnRunBssid'), '...', 'Run', renderGeoDossier, 'geolocate', bssid);
   });
   $('#btnRunBssidBatch').addEventListener('click', () => {
     const batch_json = $('#bssidBatchInput').value.trim();
     if (!batch_json) return toast('PASTE A VALID JSON BODY');
-    runPostLookup('/api/ghunt/geolocate', { batch_json }, $('#geoOutput'), $('#btnRunBssidBatch'), 'Locating…', 'Geolocate Batch JSON', renderGeoDossier, 'geolocate', 'batch-bssid');
+    runPostLookup('/api/ghunt/geolocate', { batch_json }, $('#geoOutput'), $('#btnRunBssidBatch'), '...', 'Run', renderGeoDossier, 'geolocate', 'batch-bssid');
   });
 
   // --- SpiderDAL + Swiss Drafting Graph ---
@@ -740,10 +723,10 @@
       const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
       ctx.clearRect(0, 0, w, h);
       if (!nodes.length) {
-        ctx.fillStyle = '#6c655c';
-        ctx.font = 'italic 14.5px Georgia, serif';
+        ctx.fillStyle = '#8f867b';
+        ctx.font = '600 11px "IBM Plex Mono", Menlo, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText('Enter a website or Android package above to map Google Digital Asset Links.', w / 2, h / 2);
+        ctx.fillText('NO GRAPH DATA', w / 2, h / 2);
         return;
       }
       edges.forEach((e) => {
@@ -822,7 +805,7 @@
     const fp = $('#dalFp').value.trim() || null;
     if (!url && !(pkg && fp)) return toast('PROVIDE DOMAIN OR PACKAGE + FINGERPRINT');
     const btn = $('#btnRunDal');
-    btn.disabled = true; btn.textContent = 'Spidering…';
+    btn.disabled = true; btn.textContent = '...';
     $('#dalOutput').innerHTML = '';
     try {
       const r = await fetch('/api/ghunt/spiderdal', {
@@ -851,7 +834,7 @@
     } catch (e) {
       $('#dalOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
     } finally {
-      btn.disabled = false; btn.textContent = 'Spider Asset Links →';
+      btn.disabled = false; btn.textContent = 'Run';
     }
   });
 
@@ -864,7 +847,7 @@
     $('#navDossiersCount').textContent = list.length;
 
     const renderList = (items) => {
-      if (!items.length) return '<div class="empty-state">No dossiers archived yet. Run any GHunt lookup and select Save Dossier.</div>';
+      if (!items.length) return '<div class="empty-state">Empty</div>';
       return items
         .map(
           (x) => `
@@ -874,7 +857,6 @@
               <div class="hit-meta">
                 <span class="pill pill-cyan">${esc(x.module)}</span>
                 <code>${esc(x.target)}</code>
-                <span>${esc((x.created_at || '').slice(0, 19).replace('T', ' '))}</span>
               </div>
             </div>
             <div class="filter-row">
@@ -882,13 +864,15 @@
               <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=json">JSON</a>
               <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=csv">CSV</a>
               <a class="btn btn-xs btn-ghost" href="/api/dossiers/${x.id}/export?fmt=md">MD</a>
-              <button class="btn btn-xs btn-danger" onclick="window._delDossier('${x.id}')">Delete</button>
+              <button class="btn btn-xs btn-danger" onclick="window._delDossier('${x.id}')">Del</button>
             </div>
           </div>`
         )
         .join('');
     };
 
+    const wrap = $('#overviewRecentWrap');
+    if (wrap) wrap.classList.toggle('hidden', list.length === 0);
     $('#overviewRecent').innerHTML = renderList(list.slice(0, 4));
     if (!onlyRecent) $('#dossiersList').innerHTML = renderList(list);
   }
