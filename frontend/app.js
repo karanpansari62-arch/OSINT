@@ -4,6 +4,10 @@
 
   const state = {
     status: null,
+    tools: [],
+    categories: [],
+    activeCategory: 'all',
+    activeDynamicTool: null,
     lastModule: null,
     lastTarget: '',
     lastResult: null,
@@ -19,6 +23,7 @@
     spiderdal: 'SpiderDAL',
     session: 'Session',
     dossiers: 'Saved',
+    dynamic: 'Tool',
   };
 
   const NODE_COLORS = {
@@ -53,14 +58,204 @@
     }
   };
 
-  function switchView(view) {
-    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  function switchView(view, titleOverride = '') {
+    $$('.nav-item').forEach((b) => {
+      const match = b.dataset.view === view && (!state.activeDynamicTool || b.dataset.toolId === state.activeDynamicTool.id);
+      b.classList.toggle('active', view === 'dynamic' ? match : b.dataset.view === view && !b.dataset.toolId);
+    });
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
-    $('#pageTitle').textContent = VIEW_META[view] || 'GHUNT';
+    $('#pageTitle').textContent = titleOverride || VIEW_META[view] || 'GHUNT';
     if (view === 'spiderdal') requestAnimationFrame(() => dalGraph.resizeAndRender());
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
+
+  function openTool(tool) {
+    if (!tool) return;
+    if (tool.builtin_view) {
+      state.activeDynamicTool = null;
+      switchView(tool.id, tool.name);
+      return;
+    }
+    state.activeDynamicTool = tool;
+    const fields = tool.fields && tool.fields.length ? tool.fields : [{ name: 'target', label: 'Target', placeholder: tool.placeholder || 'Input' }];
+    const wrap = $('#dynamicFormWrap');
+    wrap.innerHTML = `
+      <form id="dynToolForm" class="dispatch-row ${fields.length === 1 ? 'dispatch-row-2' : ''}" style="${fields.length > 1 ? `grid-template-columns:repeat(${Math.min(fields.length, 3)},1fr) auto;` : ''}">
+        ${fields.map((f) => `<input class="input input-lg" name="${esc(f.name)}" placeholder="${esc(f.placeholder || f.label || f.name)}" />`).join('')}
+        <button class="btn btn-primary btn-lg" type="submit">Run</button>
+      </form>`;
+    $('#dynamicOutput').innerHTML = '';
+    $('#dynToolForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.currentTarget);
+      const payload = {};
+      fd.forEach((v, k) => { payload[k] = String(v).trim(); });
+      const targetLabel = payload.target || payload.url || payload.domain || Object.values(payload)[0] || tool.id;
+      const btn = ev.currentTarget.querySelector('button[type="submit"]');
+      btn.disabled = true; btn.textContent = '...';
+      try {
+        const r = await fetch(tool.endpoint, {
+          method: tool.method || 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await r.json();
+        state.lastModule = tool.id; state.lastTarget = targetLabel; state.lastResult = data; state.lastGraph = data.graph || { nodes: [], edges: [] };
+        $('#dynamicOutput').innerHTML = data.ok === false
+          ? renderErrorCard(data)
+          : `<div class="sheet">${kvGrid(data.normalized || data.data || data)}</div>${rawDrawers({ raw: data.raw || data })}`;
+      } catch (e) {
+        $('#dynamicOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Run';
+      }
+    });
+    switchView('dynamic', tool.name);
+  }
+
+  function renderDynamicNav() {
+    const container = $('#dynamicNavGroups');
+    if (!container) return;
+    let idx = 2;
+    container.innerHTML = state.categories
+      .map((cat) => {
+        const groupTools = state.tools.filter((t) => t.category === cat);
+        const itemsHtml = groupTools
+          .map((t) => {
+            const num = String(idx++).padStart(2, '0');
+            const isActive = (!t.builtin_view && state.activeDynamicTool && state.activeDynamicTool.id === t.id);
+            return `<button class="nav-item ${isActive ? 'active' : ''}" data-view="${t.builtin_view ? esc(t.id) : 'dynamic'}" ${t.builtin_view ? '' : `data-tool-id="${esc(t.id)}"`}>
+              <span class="nav-num">${num}</span>
+              <span class="nav-text">${esc(t.name)}</span>
+              ${!t.requires_auth ? '<span class="nav-tag nav-tag-live">LIVE</span>' : ''}
+            </button>`;
+          })
+          .join('');
+        return `<div class="nav-group-label">${esc(cat)}</div>${itemsHtml}`;
+      })
+      .join('');
+
+    container.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tid = btn.dataset.toolId || btn.dataset.view;
+        const found = state.tools.find((t) => t.id === tid);
+        if (found) openTool(found);
+        else switchView(btn.dataset.view);
+      });
+    });
+
+    // Populate Quick Dispatch selector dynamically
+    const qSel = $('#quickModule');
+    if (qSel) {
+      qSel.innerHTML = state.tools.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+    }
+  }
+
+  function renderCategoryTabs() {
+    const bar = $('#catFilterTabs');
+    if (!bar) return;
+    const cats = ['all', ...state.categories];
+    bar.innerHTML = cats
+      .map((c) => `<button class="utab ${state.activeCategory === c ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`)
+      .join('');
+    bar.querySelectorAll('[data-cat]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.activeCategory = b.dataset.cat;
+        renderCategoryTabs();
+        renderToolGrid();
+      });
+    });
+  }
+
+  function renderToolGrid() {
+    const q = ($('#toolFilterInput') ? $('#toolFilterInput').value : '').trim().toLowerCase();
+    const list = state.tools.filter((t) => {
+      if (state.activeCategory !== 'all' && t.category !== state.activeCategory) return false;
+      if (q && !`${t.name} ${t.id} ${t.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const grid = $('#overviewModules');
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">No tools</div>';
+      return;
+    }
+    grid.innerHTML = list
+      .map(
+        (t, i) => `
+        <div class="module-card" data-open-tool="${esc(t.id)}">
+          <div class="module-card-top">
+            <span class="module-card-num">${esc(t.category.toUpperCase())} · ${String(i + 1).padStart(2, '0')}</span>
+            <span class="pill ${t.ready ? 'pill-green' : 'pill-amber'}">${t.ready ? 'OK' : 'AUTH'}</span>
+          </div>
+          <div class="module-card-title">${esc(t.name)}</div>
+        </div>`
+      )
+      .join('');
+    grid.querySelectorAll('[data-open-tool]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const found = state.tools.find((t) => t.id === card.dataset.openTool);
+        if (found) openTool(found);
+      });
+    });
+  }
+
+  if ($('#toolFilterInput')) $('#toolFilterInput').addEventListener('input', renderToolGrid);
+
+  // --- Ctrl+K Command Palette ---
+  function getCommandItems(q = '') {
+    const needle = q.trim().toLowerCase();
+    const items = [
+      { label: 'Home', cat: 'Core', run: () => { state.activeDynamicTool = null; switchView('overview'); } },
+      ...state.tools.map((t) => ({ label: t.name, cat: t.category, run: () => openTool(t) })),
+      { label: 'Session', cat: 'System', run: () => { state.activeDynamicTool = null; switchView('session'); } },
+      { label: 'Saved', cat: 'System', run: () => { state.activeDynamicTool = null; switchView('dossiers'); } },
+      { label: 'Save Current', cat: 'Action', run: () => $('#btnSaveDossier').click() },
+      { label: 'Export JSON', cat: 'Action', run: () => $('#btnExportJson').click() },
+    ];
+    return needle ? items.filter((i) => `${i.label} ${i.cat}`.toLowerCase().includes(needle)) : items;
+  }
+
+  function openCmd() {
+    $('#cmdOverlay').classList.remove('hidden');
+    $('#cmdInput').value = '';
+    renderCmdList('');
+    setTimeout(() => $('#cmdInput').focus(), 20);
+  }
+  function closeCmd() { $('#cmdOverlay').classList.add('hidden'); }
+
+  function renderCmdList(q) {
+    const list = getCommandItems(q);
+    $('#cmdList').innerHTML = list
+      .map((it, i) => `<button class="cmd-item" data-cmd-idx="${i}"><span>${esc(it.label)}</span><span class="cmd-item-cat">${esc(it.cat)}</span></button>`)
+      .join('') || '<div class="empty-state">No match</div>';
+    $('#cmdList').querySelectorAll('[data-cmd-idx]').forEach((b) => {
+      b.addEventListener('click', () => {
+        list[Number(b.dataset.cmdIdx)].run();
+        closeCmd();
+      });
+    });
+  }
+
+  $('#btnOpenCmd').addEventListener('click', openCmd);
+  $('#cmdOverlay').addEventListener('click', (e) => { if (e.target.id === 'cmdOverlay') closeCmd(); });
+  $('#cmdInput').addEventListener('input', (e) => renderCmdList(e.target.value));
+  $('#cmdInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeCmd();
+    if (e.key === 'Enter') {
+      const first = $('#cmdList .cmd-item');
+      if (first) first.click();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('#cmdOverlay').classList.contains('hidden')) openCmd();
+      else closeCmd();
+    } else if (e.key === 'Escape' && !$('#cmdOverlay').classList.contains('hidden')) {
+      closeCmd();
+    }
+  });
 
   $$('.nav-item').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   $$('[data-jump]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.jump)));
@@ -133,10 +328,14 @@
       const st = await res.json();
       state.status = st;
 
+      const reg = st.registry || { categories: [], tools: [] };
+      state.categories = reg.categories || [];
+      state.tools = reg.tools || [];
+
       $('#navVersion').textContent = `v${st.version}`;
       $('#brandEdition').textContent = st.version;
       $('#kpiVersion').textContent = `v${st.version}`;
-      $('#kpiCli').textContent = st.cli_ready ? 'OK' : 'NO';
+      $('#kpiTools').textContent = state.tools.length;
       $('#kpiSession').textContent = st.creds_complete ? 'OK' : 'AUTH';
       $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
       $('#navDossiersCount').textContent = st.dossiers_count ?? 0;
@@ -146,21 +345,9 @@
       pill.textContent = st.creds_complete ? 'AUTH OK' : 'LOGIN';
       pill.className = `status-stamp ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
 
-      $('#overviewModules').innerHTML = (st.modules || [])
-        .map(
-          (m, i) => `
-          <div class="module-card" data-open-mod="${esc(m.id)}">
-            <div class="module-card-top">
-              <span class="module-card-num">0${i + 1}</span>
-              <span class="pill ${m.ready ? 'pill-green' : 'pill-amber'}">${m.ready ? 'OK' : 'AUTH'}</span>
-            </div>
-            <div class="module-card-title">${esc(m.name)}</div>
-          </div>`
-        )
-        .join('');
-      $$('[data-open-mod]').forEach((card) =>
-        card.addEventListener('click', () => switchView(card.dataset.openMod === 'login' ? 'session' : card.dataset.openMod))
-      );
+      renderDynamicNav();
+      renderCategoryTabs();
+      renderToolGrid();
 
       const cp = st.creds_parts || {};
       $('#sessionDetails').innerHTML = `
@@ -207,12 +394,22 @@
   $('#btnQuickRun').addEventListener('click', () => {
     const val = $('#quickInput').value.trim();
     const mod = $('#quickModule').value;
-    if (!val) return toast('ENTER A TARGET FIRST');
+    if (!val) return toast('ENTER TARGET');
     if (mod === 'email') { $('#emailInput').value = val; switchView('email'); $('#btnRunEmail').click(); }
     else if (mod === 'gaia') { $('#gaiaInput').value = val; switchView('gaia'); $('#btnRunGaia').click(); }
     else if (mod === 'drive') { $('#driveInput').value = val; switchView('drive'); $('#btnRunDrive').click(); }
     else if (mod === 'geolocate') { $('#bssidInput').value = val; switchView('geolocate'); $('#btnRunBssid').click(); }
-    else { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
+    else if (mod === 'spiderdal') { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
+    else {
+      const tool = state.tools.find((t) => t.id === mod);
+      if (!tool) return;
+      openTool(tool);
+      const firstInput = $('#dynToolForm input');
+      if (firstInput) {
+        firstInput.value = val;
+        $('#dynToolForm').requestSubmit();
+      }
+    }
   });
   $('#quickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnQuickRun').click(); });
 

@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
+from tools.registry import get_registered_tools
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -63,7 +64,13 @@ class SaveDossierRequest(BaseModel):
 async def api_status() -> Dict[str, Any]:
     st = get_status()
     st["dossiers_count"] = len(storage.list_dossiers(limit=200))
+    st["registry"] = get_registered_tools(st)
     return st
+
+
+@app.get("/api/tools")
+async def api_tools() -> Dict[str, Any]:
+    return get_registered_tools(get_status())
 
 
 @app.post("/api/ghunt/email")

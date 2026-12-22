@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=cyber1" />
+  <link rel="stylesheet" href="/static/styles.css?v=modular1" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Sidebar -->
+    <!-- Scalable Grouped Sidebar -->
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-row">
@@ -20,39 +20,28 @@
         </div>
       </div>
 
-      <nav class="nav" aria-label="Tools">
+      <button class="cmd-trigger" id="btnOpenCmd" type="button">
+        <span>Search tools…</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <nav class="nav nav-scroll" aria-label="Tools">
         <button class="nav-item active" data-view="overview">
           <span class="nav-num">01</span>
           <span class="nav-text">Home</span>
         </button>
-        <button class="nav-item" data-view="email">
-          <span class="nav-num">02</span>
-          <span class="nav-text">Email</span>
-        </button>
-        <button class="nav-item" data-view="gaia">
-          <span class="nav-num">03</span>
-          <span class="nav-text">Gaia ID</span>
-        </button>
-        <button class="nav-item" data-view="drive">
-          <span class="nav-num">04</span>
-          <span class="nav-text">Drive</span>
-        </button>
-        <button class="nav-item" data-view="geolocate">
-          <span class="nav-num">05</span>
-          <span class="nav-text">BSSID</span>
-        </button>
-        <button class="nav-item" data-view="spiderdal">
-          <span class="nav-num">06</span>
-          <span class="nav-text">SpiderDAL</span>
-        </button>
-        <div class="nav-sep"></div>
+
+        <!-- Populated automatically from /api/tools -->
+        <div id="dynamicNavGroups"></div>
+
+        <div class="nav-group-label">System</div>
         <button class="nav-item" data-view="session">
-          <span class="nav-num">07</span>
+          <span class="nav-num">S1</span>
           <span class="nav-text">Session</span>
           <span class="nav-tag" id="navSessionBadge">—</span>
         </button>
         <button class="nav-item" data-view="dossiers">
-          <span class="nav-num">08</span>
+          <span class="nav-num">S2</span>
           <span class="nav-text">Saved</span>
           <span class="nav-tag" id="navDossiersCount">0</span>
         </button>
@@ -66,7 +55,7 @@
       </div>
     </aside>
 
-    <!-- Main -->
+    <!-- Main Workspace -->
     <main class="main">
       <header class="topbar">
         <h1 id="pageTitle">Home</h1>
@@ -77,7 +66,7 @@
         </div>
       </header>
 
-      <!-- 01: HOME -->
+      <!-- HOME -->
       <section class="view active" id="view-overview">
         <div class="kpi-strip">
           <div class="kpi-cell">
@@ -85,8 +74,8 @@
             <div class="kpi-value" id="kpiVersion">—</div>
           </div>
           <div class="kpi-cell">
-            <div class="kpi-label">CLI</div>
-            <div class="kpi-value" id="kpiCli">—</div>
+            <div class="kpi-label">Tools</div>
+            <div class="kpi-value" id="kpiTools">0</div>
           </div>
           <div class="kpi-cell">
             <div class="kpi-label">Session</div>
@@ -101,15 +90,15 @@
         <div class="dispatch-box">
           <div class="dispatch-row">
             <input id="quickInput" class="input input-lg" type="text" placeholder="Email / Gaia ID / Drive URL / BSSID / Domain" />
-            <select id="quickModule" class="select select-lg">
-              <option value="email">Email</option>
-              <option value="gaia">Gaia ID</option>
-              <option value="drive">Drive</option>
-              <option value="geolocate">BSSID</option>
-              <option value="spiderdal">SpiderDAL</option>
-            </select>
+            <select id="quickModule" class="select select-lg"></select>
             <button id="btnQuickRun" class="btn btn-primary btn-lg">Run →</button>
           </div>
+        </div>
+
+        <!-- Scalable Category Bar + Search -->
+        <div class="tool-bar-row">
+          <div class="underline-tabs" id="catFilterTabs"></div>
+          <input id="toolFilterInput" class="input input-sm tool-search" type="text" placeholder="Filter tools…" />
         </div>
 
         <div class="module-grid" id="overviewModules"></div>
@@ -123,7 +112,7 @@
         </div>
       </section>
 
-      <!-- 02: EMAIL -->
+      <!-- BUILT-IN TOOL: EMAIL -->
       <section class="view" id="view-email">
         <div class="dispatch-box">
           <div class="dispatch-row dispatch-row-2">
@@ -134,7 +123,7 @@
         <div id="emailOutput" class="stack-gap"></div>
       </section>
 
-      <!-- 03: GAIA ID -->
+      <!-- BUILT-IN TOOL: GAIA ID -->
       <section class="view" id="view-gaia">
         <div class="dispatch-box">
           <div class="dispatch-row dispatch-row-2">
@@ -145,7 +134,7 @@
         <div id="gaiaOutput" class="stack-gap"></div>
       </section>
 
-      <!-- 04: DRIVE -->
+      <!-- BUILT-IN TOOL: DRIVE -->
       <section class="view" id="view-drive">
         <div class="dispatch-box">
           <div class="dispatch-row dispatch-row-2">
@@ -156,7 +145,7 @@
         <div id="driveOutput" class="stack-gap"></div>
       </section>
 
-      <!-- 05: BSSID -->
+      <!-- BUILT-IN TOOL: BSSID -->
       <section class="view" id="view-geolocate">
         <div class="dispatch-box">
           <div class="underline-tabs" id="geoTabs">
@@ -179,7 +168,7 @@
         <div id="geoOutput" class="stack-gap"></div>
       </section>
 
-      <!-- 06: SPIDERDAL -->
+      <!-- BUILT-IN TOOL: SPIDERDAL -->
       <section class="view" id="view-spiderdal">
         <div class="dispatch-box">
           <div class="form-grid-dal">
@@ -230,7 +219,13 @@
         <div id="dalOutput" class="two-col"></div>
       </section>
 
-      <!-- 07: SESSION -->
+      <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
+      <section class="view" id="view-dynamic">
+        <div class="dispatch-box" id="dynamicFormWrap"></div>
+        <div id="dynamicOutput" class="stack-gap"></div>
+      </section>
+
+      <!-- SYSTEM: SESSION -->
       <section class="view" id="view-session">
         <div class="two-col">
           <div class="sheet">
@@ -251,7 +246,7 @@
         </div>
       </section>
 
-      <!-- 08: SAVED -->
+      <!-- SYSTEM: SAVED -->
       <section class="view" id="view-dossiers">
         <div class="sheet">
           <div class="sheet-head">
@@ -266,7 +261,15 @@
     </main>
   </div>
 
+  <!-- Ctrl+K Command Palette -->
+  <div class="cmd-overlay hidden" id="cmdOverlay">
+    <div class="cmd-modal" role="dialog" aria-modal="true" aria-label="Command palette">
+      <input id="cmdInput" class="cmd-input" type="text" placeholder="Jump to tool or action…" autocomplete="off" />
+      <div class="cmd-list" id="cmdList"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=cyber1"></script>
+  <script src="/static/app.js?v=modular1"></script>
 </body>
 </html>
