@@ -3960,5 +3960,211 @@
     });
   }
 
+  // --- Standalone Report Export (Single-File HTML / Markdown / CSV) ---
+  function _exportBaseName() {
+    const raw = (state.lastTarget || ($('#quickInput') && $('#quickInput').value) || 'osint-report').trim();
+    const safe = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+    return safe || 'osint-report';
+  }
+
+  function _downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function _csvCell(v) {
+    const s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function buildStandaloneHtml() {
+    const title = state.lastTarget || 'OSINT Case Report';
+    const ts = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+    const kpiHtml = `
+      <div class="kpi">
+        <div><span>Profiles</span><b>${esc($('#kpiProfiles') ? $('#kpiProfiles').textContent : '0')}</b></div>
+        <div><span>Emails</span><b>${esc($('#kpiEmails') ? $('#kpiEmails').textContent : '0')}</b></div>
+        <div><span>Assets</span><b>${esc($('#kpiAssets') ? $('#kpiAssets').textContent : '0')}</b></div>
+        <div><span>Graph Nodes</span><b>${esc($('#kpiGraph') ? $('#kpiGraph').textContent : '0')}</b></div>
+      </div>`;
+
+    const pane = $('#pipeFeedPane');
+    let bodyHtml = '';
+    if (pane && !$('#pipeResultsWrap').classList.contains('hidden')) {
+      const clone = pane.cloneNode(true);
+      // Keep exported HTML strictly static & offline-safe
+      clone.querySelectorAll('script, button, input, select, textarea, iframe').forEach((el) => el.remove());
+      clone.querySelectorAll('.hidden').forEach((el) => el.remove());
+      bodyHtml = clone.innerHTML;
+    } else if (state.lastResult) {
+      bodyHtml = `<div class="sheet"><pre>${esc(JSON.stringify(state.lastResult, null, 2))}</pre></div>`;
+    } else {
+      return null;
+    }
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OSINT Report — ${esc(title)}</title>
+<style>
+  body{margin:0;background:#f6f3ed;color:#161412;font-family:Inter,system-ui,sans-serif;line-height:1.5;}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 24px 60px;}
+  header{border-bottom:2px solid #161412;padding-bottom:14px;margin-bottom:20px;}
+  h1{font-family:Georgia,serif;font-size:32px;margin:0 0 6px;}
+  .meta{font-family:ui-monospace,monospace;font-size:11px;color:#5f584f;text-transform:uppercase;letter-spacing:.08em;}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #161412;background:#fff;margin-bottom:20px;}
+  .kpi div{padding:14px 16px;border-right:1px solid #ddd6cb;}
+  .kpi div:last-child{border-right:none;}
+  .kpi span{display:block;font-family:ui-monospace,monospace;font-size:10px;color:#6f665b;text-transform:uppercase;letter-spacing:.1em;}
+  .kpi b{font-family:Georgia,serif;font-size:28px;}
+  .sheet{background:#fff;border:1px solid #161412;padding:18px;margin-bottom:16px;break-inside:avoid;}
+  .sheet-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ddd6cb;padding-bottom:8px;margin-bottom:12px;}
+  h2{font-family:Georgia,serif;font-size:20px;margin:0;}
+  .kv-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 16px;}
+  .kv-row{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #e2dcd2;padding:4px 0;font-size:12.5px;}
+  .kv-key{color:#6f665b;font-family:ui-monospace,monospace;font-size:11px;}
+  .chip-list{display:flex;flex-wrap:wrap;gap:6px;}
+  .chip,.pill{display:inline-block;border:1px solid #bfb6a8;padding:2px 8px;font-family:ui-monospace,monospace;font-size:11px;background:#faf8f4;}
+  .pill-green{border-color:#1e5641;color:#1e5641;background:#eef6f2;}
+  .pill-red{border-color:#9e2a2b;color:#9e2a2b;background:#fbefef;}
+  .pill-amber{border-color:#92400e;color:#92400e;background:#fef6e7;}
+  .pill-cyan{border-color:#1d3557;color:#1d3557;background:#eef3f8;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e6dfd5;vertical-align:top;}
+  th{font-family:ui-monospace,monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#6f665b;}
+  .mono{font-family:ui-monospace,monospace;word-break:break-all;}
+  .meta-tag{font-size:11.5px;color:#5f584f;}
+  .pipe-hit-row{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-bottom:1px solid #eee8de;}
+  a{color:#9e2a2b;text-decoration:none;}
+  pre{background:#faf8f4;border:1px solid #ddd6cb;padding:12px;overflow:auto;font-size:11.5px;}
+  @media print{body{background:#fff;}.wrap{padding:0;}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="meta">OSINT Auto Case Desk · Standalone Report · ${esc(ts)}</div>
+      <h1>${esc(title)}</h1>
+    </header>
+    ${kpiHtml}
+    ${bodyHtml}
+  </div>
+</body>
+</html>`;
+  }
+
+  function buildMarkdownReport() {
+    const title = state.lastTarget || 'OSINT Case Report';
+    const ts = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+    const lines = [
+      `# OSINT Report — ${title}`,
+      ``,
+      `- **Generated:** ${ts}`,
+      `- **Module:** ${state.lastModule || 'pipeline'}`,
+      `- **Profiles:** ${$('#kpiProfiles') ? $('#kpiProfiles').textContent : pipeHits.length}`,
+      `- **Emails:** ${$('#kpiEmails') ? $('#kpiEmails').textContent : 0}`,
+      `- **Assets:** ${$('#kpiAssets') ? $('#kpiAssets').textContent : 0}`,
+      `- **Graph Nodes:** ${$('#kpiGraph') ? $('#kpiGraph').textContent : 0}`,
+      ``,
+    ];
+
+    const verified = Object.values(pipeVerifiedMap).sort((a, b) => b.count - a.count);
+    if (verified.length) {
+      lines.push(`## Cross-Tool Verified (${verified.length})`, ``, `| Kind | Item | Count | Sources |`, `|---|---|---|---|`);
+      verified.forEach((v) => {
+        lines.push(`| ${v.kind} | ${v.url ? `[${v.label || v.key}](${v.url})` : (v.label || v.key)} | ${v.count}× | ${(v.sources || []).join(', ')} |`);
+      });
+      lines.push(``);
+    }
+
+    if (pipeHits.length) {
+      lines.push(`## Profiles & Accounts (${pipeHits.length})`, ``, `| Site | URL | Sources | Verified |`, `|---|---|---|---|`);
+      pipeHits.forEach((h) => {
+        const srcs = h.sources && h.sources.length ? h.sources : [h.source || 'scan'];
+        lines.push(`| ${h.site || ''} | ${h.url || ''} | ${srcs.join(', ')} | ${srcs.length >= 2 ? `YES (${srcs.length}×)` : 'no'} |`);
+      });
+      lines.push(``);
+    }
+
+    const res = state.lastResult;
+    if (res && res.summary && res.summary.clues && res.summary.clues.length) {
+      lines.push(`## Clues`, ``);
+      res.summary.clues.forEach((c) => lines.push(`- **${c.type.toUpperCase()}:** \`${c.value}\``));
+      lines.push(``);
+    }
+    if (res && res.module === 'metadata' && res.data) {
+      const d = res.data;
+      lines.push(`## File Metadata — ${d.filename}`, ``, `- **SHA-256:** \`${d.sha256 || ''}\``, `- **MD5:** \`${d.md5 || ''}\``);
+      if (d.gps) lines.push(`- **GPS:** \`${d.gps.lat}, ${d.gps.lng}\` ([Google Maps](${d.gps.gmaps_url}))`);
+      lines.push(``);
+    }
+    if (res && res.graph && Array.isArray(res.graph.nodes) && res.graph.nodes.length) {
+      lines.push(`## Graph Nodes (${res.graph.nodes.length})`, ``, `| Type | Label | Source | Verified |`, `|---|---|---|---|`);
+      res.graph.nodes.slice(0, 150).forEach((n) => {
+        lines.push(`| ${n.type || ''} | ${n.label || ''} | ${n.source || ''} | ${n.verified ? `${n.sources_count || 2}×` : '1×'} |`);
+      });
+      lines.push(``);
+    }
+    return lines.join('\n');
+  }
+
+  function buildCsvReport() {
+    const rows = [['kind', 'label', 'value_or_url', 'sources', 'sources_count', 'verified']];
+    const verified = Object.values(pipeVerifiedMap);
+    const verKeys = new Set();
+    verified.forEach((v) => {
+      verKeys.add(`${v.kind}:${v.key}`);
+      rows.push([v.kind, v.label || v.key, v.url || v.key, (v.sources || []).join(';'), v.count || 1, v.verified ? 'yes' : 'no']);
+    });
+    pipeHits.forEach((h) => {
+      const ck = h.canonical_key || canonUrlKey(h.url);
+      if (verKeys.has(`profile:${ck}`)) return;
+      const srcs = h.sources && h.sources.length ? h.sources : [h.source || 'scan'];
+      rows.push(['profile', h.site || '', h.url || '', srcs.join(';'), srcs.length, srcs.length >= 2 ? 'yes' : 'no']);
+    });
+    const g = state.lastGraph || (state.lastResult && state.lastResult.graph) || { nodes: [] };
+    (g.nodes || []).forEach((n) => {
+      if (n.type === 'target') return;
+      rows.push([n.type || 'node', n.label || '', n.url || n.pivot || '', (n.sources || [n.source || '']).filter(Boolean).join(';'), n.sources_count || 1, n.verified ? 'yes' : 'no']);
+    });
+    if (rows.length === 1 && state.lastResult && state.lastResult.module === 'metadata' && state.lastResult.data) {
+      const d = state.lastResult.data;
+      Object.entries(d.tags || {}).forEach(([k, v]) => rows.push(['metadata', k, v, 'exiftool', 1, 'no']));
+    }
+    return rows.map((r) => r.map(_csvCell).join(',')).join('\r\n') + '\r\n';
+  }
+
+  if ($('#btnExportHtml')) {
+    $('#btnExportHtml').addEventListener('click', () => {
+      const html = buildStandaloneHtml();
+      if (!html) return toast('NOTHING TO EXPORT');
+      _downloadFile(`${_exportBaseName()}.html`, html, 'text/html;charset=utf-8');
+      toast('EXPORTED HTML');
+    });
+  }
+  if ($('#btnExportMd')) {
+    $('#btnExportMd').addEventListener('click', () => {
+      if (!state.lastResult && !pipeHits.length) return toast('NOTHING TO EXPORT');
+      _downloadFile(`${_exportBaseName()}.md`, buildMarkdownReport(), 'text/markdown;charset=utf-8');
+      toast('EXPORTED MARKDOWN');
+    });
+  }
+  if ($('#btnExportCsv')) {
+    $('#btnExportCsv').addEventListener('click', () => {
+      if (!state.lastResult && !pipeHits.length) return toast('NOTHING TO EXPORT');
+      _downloadFile(`${_exportBaseName()}.csv`, buildCsvReport(), 'text/csv;charset=utf-8');
+      toast('EXPORTED CSV');
+    });
+  }
+
   loadStatus();
 })();

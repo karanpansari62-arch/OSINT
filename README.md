@@ -30,6 +30,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 22. **Awesome Security Directory (`Guides → Resource Directory` — `Hack-with-Github/Awesome-Hacking`)** — Read-only searchable directory of curated OSINT, AppSec, DevSecOps, detection engineering, forensics, threat-intel, and educational links (payload/exploit/cracking entries excluded).
 23. **Email/Domain Hygiene Grader (`web` plugin — Auto-wired on `domain` & `email` clues)** — Audits **SPF**, **DMARC**, **DKIM**, **TLS expiry/protocol**, and **HTTP Security Headers** (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), calculates an **`A+` to `F` grade (`0–100`)**, and links every weak/missing check straight to its matching local **OWASP Cheat Sheet**!
 24. **EXIF / PDF Metadata Extractor (`Photo / PDF` drag-and-drop on Auto Case Desk)** — 100% local extraction via `/usr/bin/exiftool` (+ `pypdf` fallback): camera, lens, timestamps, PDF author/creator/pages, `SHA-256`/`MD5`, plus **GPS coordinate extraction → embedded OpenStreetMap map preview**, reverse-geocode, and **`Scan Coords →`** auto-chain!
+25. **Standalone Report Exports (`HTML`, `MD`, `CSV`, `JSON`, `Print / PDF`)** — Instant client-side offline exports directly from the topbar: self-contained Swiss-paper static HTML, structured Markdown dossier, and RFC-4180 CSV spreadsheet.
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 
