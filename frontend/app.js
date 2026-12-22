@@ -11,20 +11,20 @@
   };
 
   const VIEW_META = {
-    overview: ['Dossier Desk', 'Offensive Google Intelligence Framework — unified archival paper console for all 6 GHunt modules.'],
-    email: ['Email Lookup', 'Resolve a Google account by email — profile, Gaia ID, Chat, Google+, Play Games, Maps & Calendar.'],
+    overview: ['Dossier Desk', 'Offensive Google Intelligence Framework — unified Swiss editorial console for all 6 GHunt modules.'],
+    email: ['Email Lookup', 'Resolve a Google account by email — portrait, Gaia ID, timeline, services matrix, Play Games, Maps & Calendar.'],
     gaia: ['Gaia ID Lookup', 'Investigate a Google account directly using its numeric Gaia ID.'],
     drive: ['Drive Metadata', 'Inspect any Google Drive file or folder ID/URL — sharing roles, users, comments & capabilities.'],
     geolocate: ['BSSID Geolocation', 'Triangulate coordinates and street address from a Wi-Fi BSSID or Google Geolocation JSON body.'],
     spiderdal: ['SpiderDAL — Asset Links', 'Recursively map linked websites and Android packages via Google Digital Asset Links (no login needed).'],
-    session: ['Session / Login Manager', 'Local GHunt credentials check (~/.malfrats/ghunt/creds.m) without ever printing secret tokens.'],
+    session: ['Session / Login', 'Local GHunt credentials check (~/.malfrats/ghunt/creds.m) without ever printing secret tokens.'],
     dossiers: ['Saved Dossiers', 'Archival SQLite history with JSON, CSV & Markdown report exports.'],
   };
 
   const NODE_COLORS = {
-    target: '#8e2420',
-    site: '#1e3a5f',
-    package: '#a23b5e',
+    target: '#9e2a2b',
+    site: '#1d3557',
+    package: '#7f2b4b',
   };
 
   function esc(str) {
@@ -36,13 +36,28 @@
       .replace(/'/g, '&#39;');
   }
 
-  function toast(msg, ms = 3200) {
+  function toast(msg, ms = 3000) {
     const el = $('#toast');
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => el.classList.add('hidden'), ms);
   }
+
+  window._copyText = async (txt) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('COPIED: ' + txt);
+    } catch {
+      toast('COPY FAILED');
+    }
+  };
+
+  // Running folio date
+  const now = new Date();
+  $('#folioDate').textContent = now
+    .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    .toUpperCase();
 
   function switchView(view) {
     $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
@@ -60,7 +75,9 @@
 
   function kvGrid(obj) {
     if (!obj || typeof obj !== 'object') return '';
-    const entries = Object.entries(obj).filter(([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length));
+    const entries = Object.entries(obj).filter(
+      ([, v]) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)
+    );
     if (!entries.length) return '<div class="muted">No additional fields returned.</div>';
     return `<div class="kv-grid">${entries
       .map(
@@ -84,12 +101,12 @@
   }
 
   function renderErrorCard(res) {
-    return `<div class="card">
+    return `<div class="sheet">
       <div class="info-box">
-        <strong style="color:var(--seal)">${esc(res.error || 'GHunt returned no data')}</strong>
+        <strong style="color:var(--accent)">${esc(res.error || 'GHunt returned no data')}</strong>
         ${res.action_required ? `<div class="muted mt-sm">${esc(res.action_required)}</div>` : ''}
       </div>
-      <div class="stack-gap mt-sm">${rawDrawers(res)}</div>
+      <div class="stack-gap mt-md">${rawDrawers(res)}</div>
     </div>`;
   }
 
@@ -103,6 +120,20 @@
     return `${val.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
   }
 
+  function formatPrettyDate(raw) {
+    if (!raw) return 'Date Unknown';
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return String(raw);
+    return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function formatPrettyDateTime(raw) {
+    if (!raw) return 'Not reported';
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return String(raw);
+    return dt.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+  }
+
   // --- Status Loader ---
   async function loadStatus() {
     try {
@@ -113,7 +144,7 @@
       $('#navVersion').textContent = `v${st.version}`;
       $('#brandEdition').textContent = st.edition || 'Spider Edition';
       $('#kpiVersion').textContent = `v${st.version}`;
-      $('#kpiCli').textContent = st.cli_ready ? 'FOUND' : 'MISSING';
+      $('#kpiCli').textContent = st.cli_ready ? 'READY' : 'MISSING';
       $('#kpiCliPath').textContent = st.cli_binary || 'Run ./scripts/setup.sh';
       $('#kpiSession').textContent = st.creds_complete ? 'ACTIVE' : 'NEEDED';
       $('#kpiSessionSub').textContent = st.creds_complete
@@ -121,21 +152,21 @@
         : 'Run ghunt login in terminal';
       $('#kpiDossiers').textContent = st.dossiers_count ?? 0;
       $('#navDossiersCount').textContent = st.dossiers_count ?? 0;
-      $('#navSessionBadge').textContent = st.creds_complete ? 'OK' : 'LOGIN';
+      $('#navSessionBadge').textContent = st.creds_complete ? 'OK' : 'AUTH';
 
       const pill = $('#sideAuthPill');
-      pill.textContent = st.creds_complete ? 'Session Active' : 'Login Needed';
-      pill.className = `pill ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
+      pill.textContent = st.creds_complete ? 'Active' : 'Login';
+      pill.className = `status-stamp ${st.creds_complete ? 'pill-green' : 'pill-amber'}`;
 
-      // Overview module cards
       $('#overviewModules').innerHTML = (st.modules || [])
         .map(
-          (m) => `
+          (m, i) => `
           <div class="module-card" data-open-mod="${esc(m.id)}">
             <div class="module-card-top">
-              <div class="module-card-title">${esc(m.name)}</div>
+              <span class="module-card-num">MODULE 0${i + 1}</span>
               <span class="pill ${m.ready ? 'pill-green' : 'pill-amber'}">${m.ready ? 'READY' : 'SETUP'}</span>
             </div>
+            <div class="module-card-title">${esc(m.name)}</div>
             <div><code>${esc(m.cmd)}</code></div>
             <div class="muted">${m.requires_login ? 'Requires Google session' : 'No login required'}</div>
           </div>`
@@ -145,39 +176,38 @@
         card.addEventListener('click', () => switchView(card.dataset.openMod === 'login' ? 'session' : card.dataset.openMod))
       );
 
-      // Session view details
       const cp = st.creds_parts || {};
       $('#sessionDetails').innerHTML = `
-        <div class="kv-grid">
+        <div class="kv-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
           <div class="kv-item"><div class="kv-label">CLI Binary</div><div class="kv-val">${esc(st.cli_binary || 'Not found')}</div></div>
-          <div class="kv-item"><div class="kv-label">Credentials File</div><div class="kv-val">${esc(st.creds_path)}</div></div>
+          <div class="kv-item"><div class="kv-label">Credentials Path</div><div class="kv-val">${esc(st.creds_path)}</div></div>
           <div class="kv-item"><div class="kv-label">File Exists</div><div class="kv-val">${st.creds_exists ? 'YES' : 'NO'}</div></div>
-          <div class="kv-item"><div class="kv-label">Last Updated</div><div class="kv-val">${esc(st.creds_updated_at ? st.creds_updated_at.slice(0, 19).replace('T', ' ') + ' UTC' : '—')}</div></div>
+          <div class="kv-item"><div class="kv-label">Last Updated</div><div class="kv-val">${esc(st.creds_updated_at ? formatPrettyDateTime(st.creds_updated_at) : '—')}</div></div>
         </div>
         <div class="chip-list mt-sm">
           <span class="pill ${cp.cookies ? 'pill-green' : 'pill-red'}">Cookies: ${cp.cookies ? 'OK' : 'Missing'}</span>
           <span class="pill ${cp.osids ? 'pill-green' : 'pill-red'}">OSIDs: ${cp.osids ? 'OK' : 'Missing'}</span>
           <span class="pill ${cp.master_token ? 'pill-green' : 'pill-red'}">Master Token: ${cp.master_token ? 'OK' : 'Missing'}</span>
         </div>
-        <div class="muted mt-sm">Secrets inside <code>creds.m</code> are never exposed to the browser or saved to Git.</div>
+        <div class="muted mt-sm">Tokens inside <code>creds.m</code> are never sent to the browser or committed to Git.</div>
       `;
 
       const man = st.manifest || {};
       $('#sessionManifest').innerHTML = `
         <div><a href="${esc(man.url || 'https://github.com/mxrch/GHunt')}" target="_blank">${esc(man.url || 'https://github.com/mxrch/GHunt.git')}</a></div>
-        <div class="mt-sm" style="margin-top:4px">Branch: <code>${esc(man.branch || 'master')}</code> · Commit: <code>${esc((man.commit || '').slice(0, 10))}</code></div>
+        <div class="mt-sm">Branch: <code>${esc(man.branch || 'master')}</code> · Commit: <code>${esc((man.commit || '').slice(0, 10))}</code></div>
       `;
 
       loadDossiers(true);
     } catch (e) {
-      toast('Failed to fetch GHunt status: ' + e.message);
+      toast('STATUS ERROR: ' + e.message);
     }
   }
 
   $('#btnRefreshStatus').addEventListener('click', loadStatus);
   $('#btnSessionRecheck').addEventListener('click', async () => {
     await loadStatus();
-    toast('Session status refreshed.');
+    toast('SESSION STATUS REFRESHED');
   });
 
   // --- Quick Dispatch Auto-Detect ---
@@ -194,114 +224,284 @@
   $('#btnQuickRun').addEventListener('click', () => {
     const val = $('#quickInput').value.trim();
     const mod = $('#quickModule').value;
-    if (!val) return toast('Enter a target first.');
-    if (mod === 'email') {
-      $('#emailInput').value = val;
-      switchView('email');
-      $('#btnRunEmail').click();
-    } else if (mod === 'gaia') {
-      $('#gaiaInput').value = val;
-      switchView('gaia');
-      $('#btnRunGaia').click();
-    } else if (mod === 'drive') {
-      $('#driveInput').value = val;
-      switchView('drive');
-      $('#btnRunDrive').click();
-    } else if (mod === 'geolocate') {
-      $('#bssidInput').value = val;
-      switchView('geolocate');
-      $('#btnRunBssid').click();
-    } else {
-      $('#dalUrl').value = val;
-      switchView('spiderdal');
-      $('#btnRunDal').click();
-    }
+    if (!val) return toast('ENTER A TARGET FIRST');
+    if (mod === 'email') { $('#emailInput').value = val; switchView('email'); $('#btnRunEmail').click(); }
+    else if (mod === 'gaia') { $('#gaiaInput').value = val; switchView('gaia'); $('#btnRunGaia').click(); }
+    else if (mod === 'drive') { $('#driveInput').value = val; switchView('drive'); $('#btnRunDrive').click(); }
+    else if (mod === 'geolocate') { $('#bssidInput').value = val; switchView('geolocate'); $('#btnRunBssid').click(); }
+    else { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
   });
-  $('#quickInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') $('#btnQuickRun').click();
-  });
+  $('#quickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnQuickRun').click(); });
 
-  // --- Render Google Profile (Email & Gaia) ---
+  // --- Build Visual Investigation Timeline from GHunt Profile ---
+  function buildProfileTimeline(p) {
+    const events = [];
+
+    if (p.last_updated) {
+      events.push({
+        ts: new Date(p.last_updated).getTime() || 0,
+        dateLabel: formatPrettyDate(p.last_updated),
+        subDate: p.last_updated.slice(11, 16) ? `${p.last_updated.slice(11, 16)} UTC` : '',
+        category: 'Profile Activity',
+        title: 'Google Account Profile Last Modified',
+        desc: 'Timestamp extracted from PROFILE source container metadata.',
+        dot: 'timeline-dot-accent',
+      });
+    }
+
+    const calItems = (p.calendar && p.calendar.events && p.calendar.events.items) || [];
+    calItems.slice(0, 12).forEach((ev) => {
+      const startRaw = (ev.start && (ev.start.dateTime || ev.start.date)) || '';
+      events.push({
+        ts: new Date(startRaw).getTime() || 0,
+        dateLabel: formatPrettyDate(startRaw),
+        subDate: ev.status ? ev.status.toUpperCase() : 'EVENT',
+        category: 'Public Calendar',
+        title: ev.summary || 'Untitled Calendar Event',
+        desc: ev.location || (ev.end ? `Ends ${formatPrettyDate(ev.end.dateTime || ev.end.date)}` : 'Visible on public Google Calendar.'),
+        dot: 'timeline-dot-navy',
+      });
+    });
+
+    if (p.play_games) {
+      events.push({
+        ts: 0,
+        dateLabel: 'INDEXED',
+        subDate: 'PLAY GAMES',
+        category: 'Gaming Identity',
+        title: `Play Games Profile Detected${p.play_games.name ? ` — ${p.play_games.name}` : ''}`,
+        desc: p.play_games.id ? `Player ID: ${p.play_games.id}` : 'Linked Google Play Games account discovered.',
+        dot: 'timeline-dot-sage',
+      });
+    }
+
+    if (p.maps && p.maps.stats) {
+      const total = typeof p.maps.stats === 'object' ? Object.values(p.maps.stats).find((v) => typeof v === 'number') : null;
+      events.push({
+        ts: 0,
+        dateLabel: 'INDEXED',
+        subDate: 'GOOGLE MAPS',
+        category: 'Contributor Activity',
+        title: 'Google Maps Public Contributor Record',
+        desc: total != null ? `Activity metrics recorded across reviews, photos & local contributions.` : 'Contributor profile accessible via Gaia ID.',
+        dot: 'timeline-dot-sage',
+      });
+    }
+
+    if ((p.activated_services || []).length) {
+      events.push({
+        ts: 0,
+        dateLabel: 'ACTIVE',
+        subDate: `${p.activated_services.length} SERVICES`,
+        category: 'Reachability',
+        title: 'Activated Google Services Enumerated',
+        desc: p.activated_services.join(', '),
+        dot: '',
+      });
+    }
+
+    events.push({
+      ts: Date.now(),
+      dateLabel: formatPrettyDate(new Date().toISOString()),
+      subDate: 'SNAPSHOT',
+      category: 'Dossier Compiled',
+      title: 'GHunt Intelligence Snapshot Recorded',
+      desc: `Generated locally for ${p.email || p.gaia_id || 'subject'}.`,
+      dot: 'timeline-dot-accent',
+    });
+
+    // Sort dated items newest first, keep undated/indexed neatly grouped before snapshot
+    events.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    return events;
+  }
+
+  // --- Luxury Editorial Profile Report Renderer (Email & Gaia) ---
   function renderProfileDossier(res, mode) {
     if (!res.ok) return renderErrorCard(res);
     const p = res.normalized || {};
+    const uid = `rep_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const initials = (p.full_name || p.email || p.gaia_id || 'G').slice(0, 2).toUpperCase();
     const hasCustomPhoto = p.profile_photo && p.profile_photo.url && !p.profile_photo.is_default;
     const hasCustomCover = p.cover_photo && p.cover_photo.url && !p.cover_photo.is_default;
 
-    const services = (p.activated_services || [])
-      .map((s) => `<span class="chip chip-handle">${esc(s)}</span>`)
-      .join('');
-    const userTypes = (p.user_types || [])
-      .map((u) => `<span class="pill pill-cyan">${esc(u)}</span>`)
+    const servicesList = p.activated_services || [];
+    const calItems = (p.calendar && p.calendar.events && p.calendar.events.items) || [];
+    const timeline = buildProfileTimeline(p);
+    const userTypes = (p.user_types || []).map((u) => `<span class="pill pill-cyan">${esc(u)}</span>`).join('');
+
+    const idToken = (label, val) =>
+      val
+        ? `<span class="id-token"><span class="muted">${esc(label)}:</span> ${esc(val)} <button class="copy-btn" onclick="window._copyText('${esc(val)}')">Copy</button></span>`
+        : '';
+
+    const timelineHtml = timeline
+      .map(
+        (ev) => `
+        <div class="timeline-item">
+          <div class="timeline-date">
+            <div>${esc(ev.dateLabel)}</div>
+            <div style="font-size:9.5px;color:var(--subtle);margin-top:2px;">${esc(ev.subDate)}</div>
+          </div>
+          <div class="timeline-spine"><span class="timeline-dot ${ev.dot}"></span></div>
+          <div class="timeline-body">
+            <div class="timeline-cat">${esc(ev.category)}</div>
+            <div class="timeline-title">${esc(ev.title)}</div>
+            <div class="timeline-desc">${esc(ev.desc)}</div>
+          </div>
+        </div>`
+      )
       .join('');
 
-    let html = `<div class="card">`;
+    const servicesHtml = servicesList.length
+      ? `<div class="services-matrix">${servicesList
+          .map((s) => `<div class="service-tile"><span class="service-dot"></span>${esc(s)}</div>`)
+          .join('')}</div>`
+      : '<div class="muted">No activated Google services reported.</div>';
+
+    let html = `<article class="subject-dossier" id="${uid}">`;
     if (hasCustomCover) {
-      html += `<img class="cover-strip" src="${esc(p.cover_photo.url)}" alt="Cover Photo" />`;
+      html += `<img class="subject-cover" src="${esc(p.cover_photo.url)}" alt="Cover Photo" />`;
     }
-    html += `
-      <div class="dossier-hero">
+
+    html += `<div class="subject-inner">
+      <div class="subject-kicker">
+        <span>SUBJECT DOSSIER · ${mode.toUpperCase()} INTELLIGENCE</span>
+        <span>${p.last_updated ? `LAST EDIT: ${esc(formatPrettyDate(p.last_updated))}` : 'PUBLIC PROFILE'}</span>
+      </div>
+
+      <div class="subject-header">
         ${
           hasCustomPhoto
-            ? `<img class="avatar-frame" src="${esc(p.profile_photo.url)}" alt="Profile Picture" />`
-            : `<div class="avatar-placeholder">${esc(initials)}</div>`
+            ? `<img class="portrait-frame" src="${esc(p.profile_photo.url)}" alt="Portrait" />`
+            : `<div class="portrait-monogram">${esc(initials)}</div>`
         }
-        <div class="dossier-identity">
-          <div class="dossier-name">${esc(p.full_name || p.email || p.gaia_id || 'Google Account')}</div>
-          <div class="hit-meta">
-            ${p.email ? `<span class="chip chip-email">${esc(p.email)}</span>` : ''}
-            ${p.gaia_id ? `<span class="chip">Gaia ID: ${esc(p.gaia_id)}</span>` : ''}
+        <div>
+          <h2 class="subject-name">${esc(p.full_name || p.email || p.gaia_id || 'Google Account')}</h2>
+          <div class="subject-identifiers">
+            ${idToken('EMAIL', p.email)}
+            ${idToken('GAIA', p.gaia_id)}
             ${userTypes}
           </div>
         </div>
-        <div class="filter-row">
-          ${p.gaia_id && mode === 'email' ? `<button class="btn btn-xs btn-primary" onclick="window._pivotGaia('${esc(p.gaia_id)}')">Pivot Gaia ID →</button>` : ''}
-          ${p.maps && p.maps.contrib_url ? `<a class="btn btn-xs btn-ghost" href="${esc(p.maps.contrib_url)}" target="_blank" rel="noopener">Maps Reviews ↗</a>` : ''}
+        <div class="subject-actions">
+          ${p.gaia_id && mode === 'email' ? `<button class="btn btn-primary btn-xs" onclick="window._pivotGaia('${esc(p.gaia_id)}')">Pivot Gaia ID →</button>` : ''}
+          ${p.maps && p.maps.contrib_url ? `<a class="btn btn-ghost btn-xs" href="${esc(p.maps.contrib_url)}" target="_blank" rel="noopener">Maps Reviews ↗</a>` : ''}
         </div>
       </div>
 
-      <div class="kv-grid">
-        <div class="kv-item"><div class="kv-label">Last Profile Edit</div><div class="kv-val">${esc(p.last_updated || 'Not reported')}</div></div>
-        <div class="kv-item"><div class="kv-label">Containers</div><div class="kv-val">${esc((p.containers || []).join(', ') || 'PROFILE')}</div></div>
-        <div class="kv-item"><div class="kv-label">Chat Entity Type</div><div class="kv-val">${esc((p.chat_data && p.chat_data.entity_type) || '—')}</div></div>
-        <div class="kv-item"><div class="kv-label">Chat Customer ID</div><div class="kv-val">${esc((p.chat_data && p.chat_data.customer_id) || 'Not found')}</div></div>
-        <div class="kv-item"><div class="kv-label">Enterprise User</div><div class="kv-val">${p.gplus_data && p.gplus_data.is_enterprise_user ? 'YES' : 'No'}</div></div>
-        <div class="kv-item"><div class="kv-label">Profile Photo</div><div class="kv-val">${hasCustomPhoto ? 'Custom' : 'Default'}</div></div>
+      <!-- Highlights Strip -->
+      <div class="report-highlights">
+        <div class="highlight-box">
+          <div class="highlight-num">${servicesList.length}</div>
+          <div class="highlight-lbl">Active Services</div>
+        </div>
+        <div class="highlight-box">
+          <div class="highlight-num">${calItems.length}</div>
+          <div class="highlight-lbl">Calendar Events</div>
+        </div>
+        <div class="highlight-box">
+          <div class="highlight-num">${p.play_games ? 'YES' : '—'}</div>
+          <div class="highlight-lbl">Play Games</div>
+        </div>
+        <div class="highlight-box">
+          <div class="highlight-num">${hasCustomPhoto ? 'YES' : 'DEF'}</div>
+          <div class="highlight-lbl">Custom Portrait</div>
+        </div>
       </div>
 
-      ${services ? `<div class="mt-sm"><h4>Activated Google Services</h4><div class="chip-list">${services}</div></div>` : ''}
-    </div>`;
+      <!-- Editorial Section Tabs -->
+      <div class="report-tabs" data-report-tabs="${uid}">
+        <button class="rtab active" data-rp="timeline">Overview &amp; Timeline</button>
+        <button class="rtab" data-rp="services">Services &amp; Extended</button>
+        <button class="rtab" data-rp="ecosystem">Maps, Games &amp; Calendar</button>
+        <button class="rtab" data-rp="raw">Raw Source</button>
+      </div>
 
-    // Play Games
-    if (p.play_games) {
-      html += `<div class="card"><h4>Google Play Games Profile</h4>${kvGrid(p.play_games)}</div>`;
-    }
+      <!-- Tab 1: Overview & Visual Timeline -->
+      <div class="report-pane active" data-rp-pane="timeline">
+        <div class="kv-grid">
+          <div class="kv-item"><div class="kv-label">Last Profile Edit</div><div class="kv-val">${esc(formatPrettyDateTime(p.last_updated))}</div></div>
+          <div class="kv-item"><div class="kv-label">Source Containers</div><div class="kv-val">${esc((p.containers || []).join(', ') || 'PROFILE')}</div></div>
+          <div class="kv-item"><div class="kv-label">Chat Entity Type</div><div class="kv-val">${esc((p.chat_data && p.chat_data.entity_type) || '—')}</div></div>
+          <div class="kv-item"><div class="kv-label">Chat Customer ID</div><div class="kv-val">${esc((p.chat_data && p.chat_data.customer_id) || 'Not found')}</div></div>
+          <div class="kv-item"><div class="kv-label">Enterprise Account</div><div class="kv-val">${p.gplus_data && p.gplus_data.is_enterprise_user ? 'YES' : 'No'}</div></div>
+          <div class="kv-item"><div class="kv-label">Media Status</div><div class="kv-val">${hasCustomPhoto ? 'Custom Photo' : 'Default'} · ${hasCustomCover ? 'Custom Cover' : 'No Cover'}</div></div>
+        </div>
 
-    // Maps Stats
-    if (p.maps && p.maps.stats) {
-      html += `<div class="card"><h4>Google Maps Contributor Stats</h4>${kvGrid(p.maps.stats)}</div>`;
-    }
+        <div class="mt-md" style="padding-top:14px;">
+          <div class="section-kicker">Chronological Investigation Timeline</div>
+          <div class="timeline">${timelineHtml}</div>
+        </div>
+      </div>
 
-    // Calendar
-    if (p.calendar) {
-      const calDet = p.calendar.details || {};
-      const calEvs = (p.calendar.events && p.calendar.events.items) || [];
-      html += `<div class="card"><h4>Public Google Calendar</h4>${kvGrid(calDet)}`;
-      if (calEvs.length) {
-        html += `<div class="table-wrap mt-sm"><table><thead><tr><th>Summary</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>${calEvs
-          .map(
-            (ev) =>
-              `<tr><td><strong>${esc(ev.summary || 'Untitled')}</strong></td><td><code>${esc(ev.start && (ev.start.dateTime || ev.start.date) || '')}</code></td><td><code>${esc(ev.end && (ev.end.dateTime || ev.end.date) || '')}</code></td><td>${esc(ev.status || '')}</td></tr>`
-          )
-          .join('')}</tbody></table></div>`;
-      } else {
-        html += `<div class="muted mt-sm">Public calendar found, no recent events listed.</div>`;
-      }
-      html += `</div>`;
-    }
+      <!-- Tab 2: Services & Extended -->
+      <div class="report-pane" data-rp-pane="services">
+        <div class="section-kicker">Activated Google Services Matrix</div>
+        ${servicesHtml}
+        <div class="two-col mt-md">
+          <div class="rule-block">
+            <div class="block-label">Google Chat (dynamiteData)</div>
+            ${kvGrid(p.chat_data || {})}
+          </div>
+          <div class="rule-block">
+            <div class="block-label">Google+ Extended Data</div>
+            ${kvGrid(p.gplus_data || {})}
+          </div>
+        </div>
+      </div>
 
-    html += rawDrawers(res);
+      <!-- Tab 3: Maps, Play Games & Calendar -->
+      <div class="report-pane" data-rp-pane="ecosystem">
+        <div class="stack-gap">
+          <div class="rule-block">
+            <div class="block-label">Google Maps Contributor Stats</div>
+            ${p.maps && p.maps.stats ? kvGrid(p.maps.stats) : '<div class="muted">No public Google Maps stats returned.</div>'}
+          </div>
+          <div class="rule-block">
+            <div class="block-label">Google Play Games Profile</div>
+            ${p.play_games ? kvGrid(p.play_games) : '<div class="muted">No linked Play Games profile found.</div>'}
+          </div>
+          <div class="rule-block">
+            <div class="block-label">Public Google Calendar</div>
+            ${
+              p.calendar
+                ? `${kvGrid(p.calendar.details || {})}${
+                    calItems.length
+                      ? `<div class="table-wrap mt-sm"><table><thead><tr><th>Summary</th><th>Start</th><th>End</th><th>Status</th></tr></thead><tbody>${calItems
+                          .map(
+                            (ev) =>
+                              `<tr><td><strong>${esc(ev.summary || 'Untitled')}</strong></td><td><code>${esc((ev.start && (ev.start.dateTime || ev.start.date)) || '')}</code></td><td><code>${esc((ev.end && (ev.end.dateTime || ev.end.date)) || '')}</code></td><td>${esc(ev.status || '')}</td></tr>`
+                          )
+                          .join('')}</tbody></table></div>`
+                      : '<div class="muted mt-sm">Public calendar found; no recent events listed.</div>'
+                  }`
+                : '<div class="muted">No public Google Calendar discovered.</div>'
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Raw JSON & Terminal -->
+      <div class="report-pane" data-rp-pane="raw">
+        <div class="stack-gap">${rawDrawers(res) || '<div class="muted">No raw output attached.</div>'}</div>
+      </div>
+    </div></article>`;
+
+    // Bind report tabs after DOM insertion
+    setTimeout(() => {
+      const root = document.getElementById(uid);
+      if (!root) return;
+      const tabs = root.querySelectorAll('[data-rp]');
+      const panes = root.querySelectorAll('[data-rp-pane]');
+      tabs.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.rp;
+          tabs.forEach((t) => t.classList.toggle('active', t === btn));
+          panes.forEach((pn) => pn.classList.toggle('active', pn.dataset.rpPane === target));
+        });
+      });
+    }, 0);
+
     return html;
   }
 
@@ -314,7 +514,7 @@
   async function runPostLookup(endpoint, payload, outEl, btn, busyText, idleText, renderer, moduleName, targetLabel) {
     btn.disabled = true;
     btn.textContent = busyText;
-    outEl.innerHTML = `<div class="card empty-state">Executing <code>ghunt ${esc(moduleName)}</code>…</div>`;
+    outEl.innerHTML = `<div class="sheet empty-state">Executing <code>ghunt ${esc(moduleName)}</code>…</div>`;
     try {
       const r = await fetch(endpoint, {
         method: 'POST',
@@ -328,41 +528,39 @@
       state.lastGraph = data.graph || { nodes: [], edges: [] };
       outEl.innerHTML = renderer(data);
     } catch (e) {
-      outEl.innerHTML = `<div class="card"><div class="info-box"><strong style="color:var(--seal)">Request failed:</strong> ${esc(e.message)}</div></div>`;
+      outEl.innerHTML = `<div class="sheet"><div class="info-box"><strong style="color:var(--accent)">Request failed:</strong> ${esc(e.message)}</div></div>`;
     } finally {
       btn.disabled = false;
       btn.textContent = idleText;
     }
   }
 
-  // --- Email Handler ---
   $('#btnRunEmail').addEventListener('click', () => {
     const target = $('#emailInput').value.trim();
-    if (!target) return toast('Enter an email address.');
-    runPostLookup('/api/ghunt/email', { target }, $('#emailOutput'), $('#btnRunEmail'), 'Hunting…', 'Run Email Lookup', (r) => renderProfileDossier(r, 'email'), 'email', target);
+    if (!target) return toast('ENTER AN EMAIL ADDRESS');
+    runPostLookup('/api/ghunt/email', { target }, $('#emailOutput'), $('#btnRunEmail'), 'Compiling…', 'Run Email Lookup', (r) => renderProfileDossier(r, 'email'), 'email', target);
   });
   $('#emailInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunEmail').click(); });
 
-  // --- Gaia Handler ---
   $('#btnRunGaia').addEventListener('click', () => {
     const target = $('#gaiaInput').value.trim();
-    if (!target) return toast('Enter a Gaia ID.');
-    runPostLookup('/api/ghunt/gaia', { target }, $('#gaiaOutput'), $('#btnRunGaia'), 'Hunting…', 'Run Gaia Lookup', (r) => renderProfileDossier(r, 'gaia'), 'gaia', target);
+    if (!target) return toast('ENTER A GAIA ID');
+    runPostLookup('/api/ghunt/gaia', { target }, $('#gaiaOutput'), $('#btnRunGaia'), 'Compiling…', 'Run Gaia Lookup', (r) => renderProfileDossier(r, 'gaia'), 'gaia', target);
   });
   $('#gaiaInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunGaia').click(); });
 
-  // --- Drive Renderer & Handler ---
+  // --- Drive Renderer ---
   function renderDriveDossier(res) {
     if (!res.ok) return renderErrorCard(res);
     const d = res.normalized || {};
     const isFolder = d.mime_type === 'application/vnd.google-apps.folder';
     const anyonePerm = (d.permissions || []).find((x) => x.id === 'anyoneWithLink');
 
-    let html = `<div class="card">
-      <div class="card-head">
-        <h3>${isFolder ? '📁' : '📄'} ${esc(d.title || d.id)}</h3>
+    let html = `<div class="sheet">
+      <div class="sheet-head">
+        <h2>${isFolder ? 'Folder: ' : 'Document: '}${esc(d.title || d.id)}</h2>
         <div class="filter-row">
-          ${anyonePerm ? `<span class="pill pill-amber">Shared via Link: ${esc((anyonePerm.role || '').toUpperCase())}</span>` : ''}
+          ${anyonePerm ? `<span class="pill pill-amber">Link Shared: ${esc((anyonePerm.role || '').toUpperCase())}</span>` : ''}
           ${d.alternate_link ? `<a class="btn btn-xs btn-ghost" href="${esc(d.alternate_link)}" target="_blank" rel="noopener">Open in Drive ↗</a>` : ''}
         </div>
       </div>
@@ -371,30 +569,29 @@
         <div class="kv-item"><div class="kv-label">MIME Type</div><div class="kv-val">${esc(d.mime_type)}</div></div>
         <div class="kv-item"><div class="kv-label">Size</div><div class="kv-val">${esc(d.file_size ? formatBytes(d.file_size) : '—')}</div></div>
         <div class="kv-item"><div class="kv-label">MD5 Checksum</div><div class="kv-val">${esc(d.md5_checksum || '—')}</div></div>
-        <div class="kv-item"><div class="kv-label">Created</div><div class="kv-val">${esc(d.created_date || '—')}</div></div>
-        <div class="kv-item"><div class="kv-label">Modified</div><div class="kv-val">${esc(d.modified_date || '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Created</div><div class="kv-val">${esc(formatPrettyDateTime(d.created_date))}</div></div>
+        <div class="kv-item"><div class="kv-label">Modified</div><div class="kv-val">${esc(formatPrettyDateTime(d.modified_date))}</div></div>
       </div>
-      ${d.source_app ? `<div class="mt-sm"><h4>Source Application</h4>${kvGrid(d.source_app)}</div>` : ''}
+      ${d.source_app ? `<div class="mt-md"><div class="section-kicker">Source Application</div>${kvGrid(d.source_app)}</div>` : ''}
     </div>`;
 
-    // Users grouped by role
     const users = d.users || [];
     if (users.length) {
       const roles = ['owner', 'writer', 'commenter', 'reader', 'none'];
-      html += `<div class="card"><h4>Associated Users (${users.length})</h4>`;
+      html += `<div class="sheet"><div class="sheet-head"><h2>Associated Users</h2><span class="meta-tag">${users.length} Records</span></div>`;
       roles.forEach((role) => {
         const group = users.filter((u) => (u.role || '').toLowerCase() === role);
         if (!group.length) return;
         html += `<div class="role-group role-group-${role}">
-          <div class="muted" style="text-transform:uppercase;font-family:var(--mono);font-size:11px;font-weight:700">${esc(role)} (${group.length})</div>
-          <div class="table-wrap mt-sm"><table><thead><tr><th>Name</th><th>Email</th><th>Gaia ID</th><th>Action</th></tr></thead><tbody>
+          <div class="block-label">${esc(role)} (${group.length})</div>
+          <div class="table-wrap mt-sm"><table><thead><tr><th>Name</th><th>Email</th><th>Gaia ID</th><th>Pivot</th></tr></thead><tbody>
           ${group
             .map(
               (u) => `<tr>
                 <td><strong>${esc(u.name || '—')}</strong>${u.is_last_modifying_user ? ' <span class="pill pill-amber">Last Edit</span>' : ''}</td>
                 <td><code>${esc(u.email_address || '—')}</code></td>
                 <td><code>${esc(u.gaia_id || '—')}</code></td>
-                <td>${u.email_address ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotEmail('${esc(u.email_address)}')">Hunt Email →</button>` : ''}</td>
+                <td>${u.email_address ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotEmail('${esc(u.email_address)}')">Hunt →</button>` : ''}</td>
               </tr>`
             )
             .join('')}
@@ -404,45 +601,37 @@
       html += `</div>`;
     }
 
-    // Comments
     if (d.comments && d.comments.items && d.comments.items.length) {
-      html += `<div class="card"><h4>Comments (${d.comments.items.length})</h4>
+      html += `<div class="sheet"><div class="sheet-head"><h2>Document Comments</h2><span class="meta-tag">${d.comments.items.length}</span></div>
         <div class="stack-gap">${d.comments.items
           .slice(0, 15)
-          .map(
-            (c) => `<div class="intel-block"><strong>${esc((c.author && c.author.displayName) || 'Unknown')}</strong><div class="muted" style="margin-top:3px">${esc(c.content || c.htmlContent || '')}</div></div>`
-          )
+          .map((c) => `<div class="rule-block"><strong>${esc((c.author && c.author.displayName) || 'Unknown')}</strong><div class="muted mt-sm">${esc(c.content || c.htmlContent || '')}</div></div>`)
           .join('')}</div>
       </div>`;
     }
 
-    // Capabilities
     const caps = Object.entries(d.capabilities || {}).filter(([, v]) => v === true).map(([k]) => k);
     if (caps.length) {
-      html += `<div class="card"><h4>Capabilities (${caps.length})</h4><div class="chip-list">${caps.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div></div>`;
+      html += `<div class="sheet"><div class="sheet-head"><h2>Capabilities</h2><span class="meta-tag">${caps.length} Enabled</span></div><div class="chip-list">${caps.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div></div>`;
     }
 
     html += rawDrawers(res);
     return html;
   }
 
-  window._pivotEmail = (em) => {
-    $('#emailInput').value = em;
-    switchView('email');
-    $('#btnRunEmail').click();
-  };
+  window._pivotEmail = (em) => { $('#emailInput').value = em; switchView('email'); $('#btnRunEmail').click(); };
 
   $('#btnRunDrive').addEventListener('click', () => {
     const target = $('#driveInput').value.trim();
-    if (!target) return toast('Paste a Drive URL or File/Folder ID.');
+    if (!target) return toast('PASTE A DRIVE URL OR ID');
     runPostLookup('/api/ghunt/drive', { target }, $('#driveOutput'), $('#btnRunDrive'), 'Inspecting…', 'Inspect Drive Item', renderDriveDossier, 'drive', target);
   });
   $('#driveInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunDrive').click(); });
 
   // --- Geolocate ---
-  $$('#geoTabs .tab').forEach((t) => {
+  $$('#geoTabs .utab').forEach((t) => {
     t.addEventListener('click', () => {
-      $$('#geoTabs .tab').forEach((x) => x.classList.remove('active'));
+      $$('#geoTabs .utab').forEach((x) => x.classList.remove('active'));
       t.classList.add('active');
       const isBatch = t.dataset.geo === 'batch';
       $('#geoSinglePane').classList.toggle('hidden', isBatch);
@@ -453,40 +642,39 @@
   function renderGeoDossier(res) {
     if (!res.ok) return renderErrorCard(res);
     const d = res.normalized || {};
-    const lat = d.latitude;
-    const lng = d.longitude;
+    const lat = d.latitude, lng = d.longitude;
     const mapUrl = lat != null && lng != null ? `https://www.google.com/maps/search/?q=${lat},${lng}` : '';
     const osmUrl = lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}` : '';
-    return `<div class="card">
-      <div class="card-head">
-        <h3>Geolocation Fix</h3>
+    return `<div class="sheet">
+      <div class="sheet-head">
+        <h2>Geolocation Fix</h2>
         <div class="filter-row">
-          ${mapUrl ? `<a class="btn btn-xs btn-primary" href="${esc(mapUrl)}" target="_blank" rel="noopener">Open in Google Maps ↗</a>` : ''}
+          ${mapUrl ? `<a class="btn btn-xs btn-primary" href="${esc(mapUrl)}" target="_blank" rel="noopener">Google Maps ↗</a>` : ''}
           ${osmUrl ? `<a class="btn btn-xs btn-ghost" href="${esc(osmUrl)}" target="_blank" rel="noopener">OpenStreetMap ↗</a>` : ''}
         </div>
       </div>
-      <div class="kv-grid">
+      <div class="kv-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
         <div class="kv-item"><div class="kv-label">Latitude</div><div class="kv-val">${esc(lat)}</div></div>
         <div class="kv-item"><div class="kv-label">Longitude</div><div class="kv-val">${esc(lng)}</div></div>
         <div class="kv-item"><div class="kv-label">Accuracy</div><div class="kv-val">${esc(d.accuracy != null ? `${d.accuracy} meters` : '—')}</div></div>
         <div class="kv-item"><div class="kv-label">Estimated Address</div><div class="kv-val">${esc(d.pretty_address || '—')}</div></div>
       </div>
-      ${d.address ? `<div class="mt-sm"><h4>Address Components</h4>${kvGrid(d.address)}</div>` : ''}
+      ${d.address ? `<div class="mt-md"><div class="section-kicker">Address Components</div>${kvGrid(d.address)}</div>` : ''}
     </div>${rawDrawers(res)}`;
   }
 
   $('#btnRunBssid').addEventListener('click', () => {
     const bssid = $('#bssidInput').value.trim();
-    if (!bssid) return toast('Enter a Wi-Fi BSSID MAC address.');
+    if (!bssid) return toast('ENTER A BSSID MAC ADDRESS');
     runPostLookup('/api/ghunt/geolocate', { bssid }, $('#geoOutput'), $('#btnRunBssid'), 'Locating…', 'Geolocate BSSID', renderGeoDossier, 'geolocate', bssid);
   });
   $('#btnRunBssidBatch').addEventListener('click', () => {
     const batch_json = $('#bssidBatchInput').value.trim();
-    if (!batch_json) return toast('Paste a valid JSON request body.');
+    if (!batch_json) return toast('PASTE A VALID JSON BODY');
     runPostLookup('/api/ghunt/geolocate', { batch_json }, $('#geoOutput'), $('#btnRunBssidBatch'), 'Locating…', 'Geolocate Batch JSON', renderGeoDossier, 'geolocate', 'batch-bssid');
   });
 
-  // --- SpiderDAL + Interactive Blueprint Graph ---
+  // --- SpiderDAL + Swiss Drafting Graph ---
   const dalGraph = (() => {
     const canvas = $('#dalCanvas');
     const ctx = canvas.getContext('2d');
@@ -494,36 +682,30 @@
 
     function sizeCanvas() {
       const rect = canvas.parentElement.getBoundingClientRect();
-      const w = Math.max(400, rect.width || 900);
-      const h = Math.max(300, rect.height || 430);
-      canvas.width = w * devicePixelRatio;
-      canvas.height = h * devicePixelRatio;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
+      const w = Math.max(400, rect.width || 900), h = Math.max(300, rect.height || 440);
+      canvas.width = w * devicePixelRatio; canvas.height = h * devicePixelRatio;
+      canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
       return { w, h };
     }
 
     function layoutReset() {
-      const { w, h } = sizeCanvas();
-      const cx = w / 2, cy = h / 2;
+      const { w, h } = sizeCanvas(), cx = w / 2, cy = h / 2;
       nodes.forEach((n, i) => {
-        if (n.type === 'target') { n.x = cx; n.y = cy; n.r = 18; }
+        if (n.type === 'target') { n.x = cx; n.y = cy; n.r = 17; }
         else {
           const ang = (i / Math.max(1, nodes.length - 1)) * Math.PI * 2;
-          const rad = 115 + (i % 3) * 42;
-          n.x = cx + Math.cos(ang) * rad;
-          n.y = cy + Math.sin(ang) * rad;
-          n.r = n.type === 'package' ? 11 : 9.5;
+          const rad = 120 + (i % 3) * 44;
+          n.x = cx + Math.cos(ang) * rad; n.y = cy + Math.sin(ang) * rad;
+          n.r = n.type === 'package' ? 10.5 : 9;
         }
         n.vx = 0; n.vy = 0;
       });
-      ticks = 200;
-      startLoop();
+      ticks = 200; startLoop();
     }
 
     function setData(g) {
-      nodes = (g.nodes || []).map((n) => ({ ...n, x: 450, y: 210, vx: 0, vy: 0, r: n.type === 'target' ? 18 : 10 }));
+      nodes = (g.nodes || []).map((n) => ({ ...n, x: 450, y: 220, vx: 0, vy: 0, r: n.type === 'target' ? 17 : 9.5 }));
       const nmap = new Map(nodes.map((n) => [n.id, n]));
       edges = (g.edges || []).map((e) => ({ ...e, s: nmap.get(e.source), t: nmap.get(e.target) })).filter((e) => e.s && e.t);
       $('#dalGraphStats').textContent = `${nodes.length} nodes · ${edges.length} edges`;
@@ -531,20 +713,17 @@
     }
 
     function step() {
-      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
-      const cx = w / 2, cy = h / 2;
+      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio, cx = w / 2, cy = h / 2;
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           const a = nodes[i], b = nodes[j];
-          const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 1;
-          const f = 1400 / d2, d = Math.sqrt(d2);
+          const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 1, f = 1400 / d2, d = Math.sqrt(d2);
           if (a !== dragging) { a.vx -= (dx / d) * f; a.vy -= (dy / d) * f; }
           if (b !== dragging) { b.vx += (dx / d) * f; b.vy += (dy / d) * f; }
         }
       }
       edges.forEach((e) => {
-        const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const f = (dist - 125) * 0.038;
+        const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1, f = (dist - 128) * 0.038;
         if (e.s !== dragging) { e.s.vx += (dx / dist) * f; e.s.vy += (dy / dist) * f; }
         if (e.t !== dragging) { e.t.vx -= (dx / dist) * f; e.t.vy -= (dy / dist) * f; }
       });
@@ -561,37 +740,31 @@
       const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
       ctx.clearRect(0, 0, w, h);
       if (!nodes.length) {
-        ctx.fillStyle = '#6e6457';
-        ctx.font = 'italic 14px Georgia, serif';
+        ctx.fillStyle = '#6c655c';
+        ctx.font = 'italic 14.5px Georgia, serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Enter a website or Android package above to spider Google Digital Asset Links.', w / 2, h / 2);
+        ctx.fillText('Enter a website or Android package above to map Google Digital Asset Links.', w / 2, h / 2);
         return;
       }
       edges.forEach((e) => {
         const hi = selected && (e.s === selected || e.t === selected);
-        ctx.lineWidth = hi ? 1.8 : 1.1;
-        ctx.strokeStyle = hi ? 'rgba(142,36,32,0.82)' : 'rgba(84,70,54,0.3)';
+        ctx.lineWidth = hi ? 1.8 : 1;
+        ctx.strokeStyle = hi ? '#9e2a2b' : 'rgba(22,20,18,0.22)';
         ctx.beginPath(); ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); ctx.stroke();
       });
-      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.font = '600 10.5px "IBM Plex Mono", Menlo, monospace';
       ctx.textAlign = 'center';
       nodes.forEach((n) => {
-        const col = NODE_COLORS[n.type] || '#6e6457';
+        const col = NODE_COLORS[n.type] || '#6c655c';
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = col;
-        ctx.shadowColor = 'rgba(42,30,18,0.24)';
-        ctx.shadowBlur = selected === n ? 10 : 5;
-        ctx.shadowOffsetY = 2;
-        ctx.fill();
-        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-        ctx.strokeStyle = selected === n ? '#1c1814' : '#fffdf8';
+        ctx.fillStyle = col; ctx.fill();
+        ctx.strokeStyle = selected === n ? '#161412' : '#ffffff';
         ctx.lineWidth = selected === n ? 2.5 : 2;
         ctx.stroke();
         const lbl = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(251,248,241,0.92)';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,250,246,0.95)';
         ctx.strokeText(lbl, n.x, n.y + n.r + 14);
-        ctx.fillStyle = n.type === 'target' ? '#1c1814' : '#3a332b';
+        ctx.fillStyle = '#161412';
         ctx.fillText(lbl, n.x, n.y + n.r + 14);
       });
     }
@@ -622,20 +795,18 @@
       if (!hit) { insp.classList.add('hidden'); draw(); return; }
       insp.classList.remove('hidden');
       insp.innerHTML = `
-        <span class="pill pill-cyan">${esc(hit.type.toUpperCase())}</span>
-        <div style="font-weight:700;margin:6px 0;word-break:break-word">${esc(hit.label)}</div>
-        ${hit.meta && hit.meta.fingerprint ? `<div class="muted" style="font-family:var(--mono);font-size:10.5px;word-break:break-all;margin-bottom:6px">${esc(hit.meta.fingerprint)}</div>` : ''}
-        ${hit.url ? `<a href="${esc(hit.url)}" target="_blank" rel="noopener">Open Link ↗</a>` : ''}
+        <span class="meta-tag">${esc(hit.type.toUpperCase())}</span>
+        <div style="font-family:var(--serif);font-size:15px;font-weight:700;margin:8px 0;word-break:break-word">${esc(hit.label)}</div>
+        ${hit.meta && hit.meta.fingerprint ? `<div class="muted" style="font-family:var(--mono);font-size:10px;word-break:break-all;margin-bottom:8px">${esc(hit.meta.fingerprint)}</div>` : ''}
+        ${hit.url ? `<a href="${esc(hit.url)}" target="_blank" rel="noopener">Open External Link ↗</a>` : ''}
       `;
       startLoop();
     });
     window.addEventListener('mousemove', (e) => {
       if (!dragging) return;
       const rect = canvas.getBoundingClientRect();
-      dragging.x = e.clientX - rect.left;
-      dragging.y = e.clientY - rect.top;
-      ticks = Math.max(ticks, 25);
-      draw();
+      dragging.x = e.clientX - rect.left; dragging.y = e.clientY - rect.top;
+      ticks = Math.max(ticks, 25); draw();
     });
     window.addEventListener('mouseup', () => { dragging = null; });
     window.addEventListener('resize', () => { if ($('#view-spiderdal').classList.contains('active')) { sizeCanvas(); draw(); } });
@@ -649,7 +820,7 @@
     const url = $('#dalUrl').value.trim() || null;
     const pkg = $('#dalPkg').value.trim() || null;
     const fp = $('#dalFp').value.trim() || null;
-    if (!url && !(pkg && fp)) return toast('Provide a website/domain OR Android package + SHA256 fingerprint.');
+    if (!url && !(pkg && fp)) return toast('PROVIDE DOMAIN OR PACKAGE + FINGERPRINT');
     const btn = $('#btnRunDal');
     btn.disabled = true; btn.textContent = 'Spidering…';
     $('#dalOutput').innerHTML = '';
@@ -657,43 +828,34 @@
       const r = await fetch('/api/ghunt/spiderdal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url, package: pkg, fingerprint: fp,
-          strict: $('#dalStrict').checked,
-          max_rounds: Number($('#dalRounds').value || 3),
-        }),
+        body: JSON.stringify({ url, package: pkg, fingerprint: fp, strict: $('#dalStrict').checked, max_rounds: Number($('#dalRounds').value || 3) }),
       });
       const res = await r.json();
-      if (!res.ok) {
-        $('#dalOutput').innerHTML = renderErrorCard(res);
-        return;
-      }
-      state.lastModule = 'spiderdal';
-      state.lastTarget = res.target;
-      state.lastResult = res;
+      if (!res.ok) { $('#dalOutput').innerHTML = renderErrorCard(res); return; }
+      state.lastModule = 'spiderdal'; state.lastTarget = res.target; state.lastResult = res;
       state.lastGraph = res.graph || { nodes: [], edges: [] };
       dalGraph.setData(state.lastGraph);
 
       const sites = (res.data && res.data.sites) || [];
       const pkgs = (res.data && res.data.packages) || [];
       $('#dalOutput').innerHTML = `
-        <div class="card">
-          <h4>Web Sites Found (${sites.length})</h4>
+        <div class="sheet">
+          <div class="sheet-head"><h2>Linked Web Sites</h2><span class="meta-tag">${sites.length}</span></div>
           ${sites.length ? `<div class="stack-gap">${sites.map((s) => `<div class="hit-item"><div><div class="hit-title"><a href="${esc(s.site)}" target="_blank">${esc(s.site)}</a></div><div class="hit-meta">${esc(s.relation || 'assetlink')}</div></div></div>`).join('')}</div>` : '<div class="muted">No linked websites returned.</div>'}
         </div>
-        <div class="card">
-          <h4>Android Packages Found (${pkgs.length})</h4>
-          ${pkgs.length ? `<div class="stack-gap">${pkgs.map((p) => `<div class="intel-block"><strong>${esc(p.package_name)}</strong><div class="muted" style="font-family:var(--mono);font-size:10.5px;word-break:break-all;margin-top:3px">${esc(p.fingerprint)}</div></div>`).join('')}</div>` : '<div class="muted">No linked Android packages returned.</div>'}
+        <div class="sheet">
+          <div class="sheet-head"><h2>Android Packages</h2><span class="meta-tag">${pkgs.length}</span></div>
+          ${pkgs.length ? `<div class="stack-gap">${pkgs.map((p) => `<div class="rule-block"><strong>${esc(p.package_name)}</strong><div class="muted" style="font-family:var(--mono);font-size:10.5px;word-break:break-all;margin-top:4px">${esc(p.fingerprint)}</div></div>`).join('')}</div>` : '<div class="muted">No linked Android packages returned.</div>'}
         </div>`;
-      toast(`SpiderDAL finished: ${sites.length} sites, ${pkgs.length} apps`);
+      toast(`SPIDERDAL: ${sites.length} SITES, ${pkgs.length} APPS`);
     } catch (e) {
-      $('#dalOutput').innerHTML = `<div class="card"><div class="info-box">${esc(e.message)}</div></div>`;
+      $('#dalOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
     } finally {
-      btn.disabled = false; btn.textContent = 'Spider Asset Links';
+      btn.disabled = false; btn.textContent = 'Spider Asset Links →';
     }
   });
 
-  // --- Saved Dossiers & Exports ---
+  // --- Saved Dossiers ---
   async function loadDossiers(onlyRecent = false) {
     const r = await fetch('/api/dossiers');
     const d = await r.json();
@@ -702,7 +864,7 @@
     $('#navDossiersCount').textContent = list.length;
 
     const renderList = (items) => {
-      if (!items.length) return '<div class="empty-state">No saved dossiers yet. Run any GHunt module and click "Save Dossier".</div>';
+      if (!items.length) return '<div class="empty-state">No dossiers archived yet. Run any GHunt lookup and select Save Dossier.</div>';
       return items
         .map(
           (x) => `
@@ -734,51 +896,42 @@
   window._openDossier = async (id) => {
     const r = await fetch(`/api/dossiers/${id}`);
     const d = await r.json();
-    state.lastModule = d.module;
-    state.lastTarget = d.target;
-    state.lastResult = d.data;
+    state.lastModule = d.module; state.lastTarget = d.target; state.lastResult = d.data;
     state.lastGraph = d.graph || { nodes: [], edges: [] };
     if (d.module === 'email') { switchView('email'); $('#emailOutput').innerHTML = renderProfileDossier(d.data, 'email'); }
     else if (d.module === 'gaia') { switchView('gaia'); $('#gaiaOutput').innerHTML = renderProfileDossier(d.data, 'gaia'); }
     else if (d.module === 'drive') { switchView('drive'); $('#driveOutput').innerHTML = renderDriveDossier(d.data); }
     else if (d.module === 'geolocate') { switchView('geolocate'); $('#geoOutput').innerHTML = renderGeoDossier(d.data); }
-    else if (d.module === 'spiderdal') {
-      switchView('spiderdal');
-      dalGraph.setData(d.graph || { nodes: [], edges: [] });
-    }
-    toast(`Opened dossier "${d.title}"`);
+    else if (d.module === 'spiderdal') { switchView('spiderdal'); dalGraph.setData(d.graph || { nodes: [], edges: [] }); }
+    toast(`OPENED: ${d.title}`);
   };
 
   window._delDossier = async (id) => {
     await fetch(`/api/dossiers/${id}`, { method: 'DELETE' });
-    toast('Dossier deleted.');
+    toast('DOSSIER DELETED');
     loadDossiers();
   };
 
   $('#btnReloadDossiers').addEventListener('click', () => loadDossiers());
 
   $('#btnSaveDossier').addEventListener('click', async () => {
-    if (!state.lastResult || !state.lastModule) return toast('Run a GHunt lookup first before saving.');
+    if (!state.lastResult || !state.lastModule) return toast('RUN A LOOKUP FIRST');
     const title = `${state.lastModule.toUpperCase()}: ${state.lastTarget}`;
     const r = await fetch('/api/dossiers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        module: state.lastModule,
-        target: state.lastTarget,
-        title,
-        summary: { ok: Boolean(state.lastResult.ok) },
-        data: state.lastResult,
-        graph: state.lastGraph,
+        module: state.lastModule, target: state.lastTarget, title,
+        summary: { ok: Boolean(state.lastResult.ok) }, data: state.lastResult, graph: state.lastGraph,
       }),
     });
     const saved = await r.json();
-    toast(`Saved dossier #${saved.id}`);
+    toast(`SAVED DOSSIER #${saved.id}`);
     loadDossiers();
   });
 
   $('#btnExportJson').addEventListener('click', () => {
-    if (!state.lastResult) return toast('Nothing to export yet — run a lookup first.');
+    if (!state.lastResult) return toast('NOTHING TO EXPORT YET');
     const blob = new Blob([JSON.stringify(state.lastResult, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -786,6 +939,5 @@
     a.click();
   });
 
-  // Boot
   loadStatus();
 })();
