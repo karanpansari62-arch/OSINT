@@ -388,42 +388,26 @@
     toast('SESSION STATUS REFRESHED');
   });
 
-  // --- Quick Dispatch Auto-Detect ---
-  $('#quickInput').addEventListener('input', () => {
-    const v = $('#quickInput').value.trim();
-    if (!v) return;
-    if (v.includes('@')) $('#quickModule').value = 'email';
-    else if (v.includes('drive.google.com') || v.includes('docs.google.com')) $('#quickModule').value = 'drive';
-    else if (/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(v)) $('#quickModule').value = 'geolocate';
-    else if (/^\d{15,25}$/.test(v)) $('#quickModule').value = 'gaia';
-    else if (v.includes('.') && !v.includes(' ')) $('#quickModule').value = 'spiderdal';
-  });
+  // --- Live Auto-Detect Badge for Unified Scan Bar ---
+  function detectClientType(v) {
+    const s = (v || '').trim();
+    if (!s) return 'AUTO';
+    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)) return 'EMAIL';
+    if (s.includes('drive.google.com') || s.includes('docs.google.com')) return 'DRIVE';
+    if (/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(s)) return 'BSSID';
+    if (/^\d{15,25}$/.test(s)) return 'GAIA';
+    if (/^\+?[\d][\d\s\-\(\)]{6,20}$/.test(s) && (s.startsWith('+') || s.replace(/\D/g, '').length >= 8)) return 'PHONE';
+    if (s.includes('.') && !s.includes(' ') && !s.startsWith('@')) return 'DOMAIN';
+    return 'USER';
+  }
 
-  $('#btnQuickRun').addEventListener('click', () => {
-    const val = $('#quickInput').value.trim();
-    const mod = $('#quickModule').value;
-    if (!val) return toast('ENTER TARGET');
-    if (mod === 'email') { $('#emailInput').value = val; switchView('email'); $('#btnRunEmail').click(); }
-    else if (mod === 'gaia') { $('#gaiaInput').value = val; switchView('gaia'); $('#btnRunGaia').click(); }
-    else if (mod === 'drive') { $('#driveInput').value = val; switchView('drive'); $('#btnRunDrive').click(); }
-    else if (mod === 'geolocate') { $('#bssidInput').value = val; switchView('geolocate'); $('#btnRunBssid').click(); }
-    else if (mod === 'spiderdal') { $('#dalUrl').value = val; switchView('spiderdal'); $('#btnRunDal').click(); }
-    else if (mod === 'sherlock') { $('#shInput').value = val; switchView('sherlock'); $('#btnRunSh').click(); }
-    else if (mod === 'sylva') { $('#sylvaInput').value = val; switchView('sylva'); $('#btnRunSylva').click(); }
-    else if (mod === 'wmn') { $('#wmnInput').value = val; switchView('wmn'); $('#btnRunWmn').click(); }
-    else if (mod === 'email_verify') { $('#evInput').value = val; switchView('email_verify'); $('#btnRunEv').click(); }
-    else {
-      const tool = state.tools.find((t) => t.id === mod);
-      if (!tool) return;
-      openTool(tool);
-      const firstInput = $('#dynToolForm input');
-      if (firstInput) {
-        firstInput.value = val;
-        $('#dynToolForm').requestSubmit();
-      }
-    }
+  $('#quickInput').addEventListener('input', () => {
+    const el = $('#pipeTypeBadge');
+    if (el) el.textContent = detectClientType($('#quickInput').value);
   });
-  $('#quickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnQuickRun').click(); });
+  $('#quickInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('#btnRunPipe')) $('#btnRunPipe').click();
+  });
 
   // --- Build Visual Investigation Timeline from GHunt Profile ---
   function buildProfileTimeline(p) {
@@ -1116,6 +1100,15 @@
       switchView('email_verify');
       $('#evInput').value = d.target || '';
       $('#evOutput').innerHTML = renderEvResult(d.data && d.data.data ? d.data.data : d.data);
+    } else if (d.module === 'pipeline') {
+      switchView('overview');
+      $('#quickInput').value = d.target || '';
+      $('#pipeResultsWrap').classList.remove('hidden');
+      pipeHits = (d.data && d.data.profiles) || [];
+      renderPipeProfiles();
+      uniGraph.setData(d.graph || { nodes: [], edges: [] });
+      $('#kpiProfiles').textContent = pipeHits.length;
+      $('#kpiGraph').textContent = ((d.graph && d.graph.nodes) || []).length;
     }
     toast(`OPENED: ${d.title}`);
   };
@@ -1724,6 +1717,413 @@
     } finally {
       btn.disabled = false; btn.textContent = 'Run Bulk';
     }
+  });
+
+  // --- Unified Interconnected Pipeline + Correlation Graph ---
+  let pipeES = null;
+  let pipeHits = [];
+  let pipeSeenUrls = new Set();
+  const pipeStageMap = {};
+  const STAGE_LABELS = {
+    ghunt: 'GHunt',
+    ghunt_drive: 'Drive',
+    ghunt_geo: 'BSSID',
+    ghunt_gaia: 'Gaia',
+    email_verify: 'Email Check',
+    sherlock: 'Sherlock',
+    wmn: 'WhatsMyName',
+    sylva: 'Sylva',
+    sylva_phone: 'Phone',
+    sylva_domain: 'Domain',
+    spiderdal: 'SpiderDAL',
+  };
+
+  const UNI_COLORS = {
+    target: '#9e2a2b',
+    profile: '#1e5641',
+    email: '#8c5a10',
+    gaia: '#9e2a2b',
+    pgp: '#563466',
+    subreddit: '#b45309',
+    domain: '#1d3557',
+    package: '#7f2b4b',
+  };
+
+  const uniGraph = (() => {
+    const canvas = $('#uniCanvas');
+    if (!canvas) return { setData() {}, resizeAndRender() {}, relayout() {} };
+    const ctx = canvas.getContext('2d');
+    let nodes = [], edges = [], dragging = null, selected = null, raf = null, ticks = 0;
+
+    function sizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = Math.max(400, rect.width || 920), h = Math.max(360, rect.height || 520);
+      canvas.width = w * devicePixelRatio; canvas.height = h * devicePixelRatio;
+      canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      return { w, h };
+    }
+
+    function layoutReset() {
+      const { w, h } = sizeCanvas(), cx = w / 2, cy = h / 2;
+      nodes.forEach((n, i) => {
+        if (n.type === 'target') { n.x = cx; n.y = cy; n.r = 18; }
+        else {
+          const ang = (i / Math.max(1, nodes.length - 1)) * Math.PI * 2;
+          const rad = 115 + (i % 4) * 44;
+          n.x = cx + Math.cos(ang) * rad; n.y = cy + Math.sin(ang) * rad;
+          n.r = (n.type === 'email' || n.type === 'gaia' || n.type === 'pgp') ? 11 : 8.5;
+        }
+        n.vx = 0; n.vy = 0;
+      });
+      ticks = 210; startLoop();
+    }
+
+    function setData(g) {
+      nodes = (g.nodes || []).map((n) => ({ ...n, x: 460, y: 260, vx: 0, vy: 0, r: n.type === 'target' ? 18 : 9 }));
+      const nmap = new Map(nodes.map((n) => [n.id, n]));
+      edges = (g.edges || []).map((e) => ({ ...e, s: nmap.get(e.source), t: nmap.get(e.target) })).filter((e) => e.s && e.t);
+      $('#uniGraphStats').textContent = `${nodes.length} · ${edges.length}`;
+      $('#kpiGraph').textContent = nodes.length;
+      layoutReset();
+    }
+
+    function step() {
+      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio, cx = w / 2, cy = h / 2;
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i], b = nodes[j];
+          const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 1, f = 1450 / d2, d = Math.sqrt(d2);
+          if (a !== dragging) { a.vx -= (dx / d) * f; a.vy -= (dy / d) * f; }
+          if (b !== dragging) { b.vx += (dx / d) * f; b.vy += (dy / d) * f; }
+        }
+      }
+      edges.forEach((e) => {
+        const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, dist = Math.sqrt(dx * dx + dy * dy) || 1, f = (dist - 135) * 0.036;
+        if (e.s !== dragging) { e.s.vx += (dx / dist) * f; e.s.vy += (dy / dist) * f; }
+        if (e.t !== dragging) { e.t.vx -= (dx / dist) * f; e.t.vy -= (dy / dist) * f; }
+      });
+      nodes.forEach((n) => {
+        if (n === dragging) return;
+        n.vx += (cx - n.x) * 0.0028; n.vy += (cy - n.y) * 0.0028;
+        n.vx *= 0.84; n.vy *= 0.84;
+        n.x = Math.max(24, Math.min(w - 24, n.x + n.vx));
+        n.y = Math.max(24, Math.min(h - 24, n.y + n.vy));
+      });
+    }
+
+    function draw() {
+      const w = canvas.width / devicePixelRatio, h = canvas.height / devicePixelRatio;
+      ctx.clearRect(0, 0, w, h);
+      if (!nodes.length) return;
+      edges.forEach((e) => {
+        const hi = selected && (e.s === selected || e.t === selected);
+        ctx.lineWidth = hi ? 1.8 : 1;
+        ctx.strokeStyle = hi ? '#9e2a2b' : 'rgba(22,20,18,0.20)';
+        ctx.beginPath(); ctx.moveTo(e.s.x, e.s.y); ctx.lineTo(e.t.x, e.t.y); ctx.stroke();
+      });
+      ctx.font = '600 10px "IBM Plex Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      nodes.forEach((n) => {
+        const col = UNI_COLORS[n.type] || '#6c655c';
+        ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.strokeStyle = selected === n ? '#161412' : '#ffffff';
+        ctx.lineWidth = selected === n ? 2.5 : 1.8;
+        ctx.stroke();
+        const lbl = n.label.length > 22 ? n.label.slice(0, 21) + '…' : n.label;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251,250,246,0.95)';
+        ctx.strokeText(lbl, n.x, n.y + n.r + 13);
+        ctx.fillStyle = '#161412';
+        ctx.fillText(lbl, n.x, n.y + n.r + 13);
+      });
+    }
+
+    function startLoop() {
+      cancelAnimationFrame(raf);
+      const loop = () => {
+        if (ticks > 0 || dragging) { step(); ticks--; }
+        draw();
+        if (ticks > 0 || dragging) raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+    }
+
+    function pick(mx, my) {
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = nodes[i];
+        if (Math.hypot(mx - n.x, my - n.y) <= n.r + 6) return n;
+      }
+      return null;
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const hit = pick(e.clientX - rect.left, e.clientY - rect.top);
+      dragging = hit; selected = hit;
+      const insp = $('#uniInspector');
+      if (!hit) { insp.classList.add('hidden'); draw(); return; }
+      insp.classList.remove('hidden');
+      insp.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <span class="meta-tag">${esc(hit.type.toUpperCase())}</span>
+          <span class="muted">${esc(hit.source || '')}</span>
+        </div>
+        <div style="font-family:var(--serif);font-size:15px;font-weight:700;margin:8px 0;word-break:break-word">${esc(hit.label)}</div>
+        <div class="filter-row">
+          ${hit.pivot ? `<button class="btn btn-xs btn-primary" onclick="window._pivotAll('${esc(hit.pivot)}')">Pivot All →</button>` : ''}
+          ${hit.url ? `<a class="btn btn-xs btn-ghost" href="${esc(hit.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+        </div>
+      `;
+      startLoop();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const rect = canvas.getBoundingClientRect();
+      dragging.x = e.clientX - rect.left; dragging.y = e.clientY - rect.top;
+      ticks = Math.max(ticks, 25); draw();
+    });
+    window.addEventListener('mouseup', () => { dragging = null; });
+    window.addEventListener('resize', () => { if (!$('#pipeGraphPane').classList.contains('hidden')) { sizeCanvas(); draw(); } });
+
+    return { setData, resizeAndRender: () => { sizeCanvas(); draw(); }, relayout: layoutReset };
+  })();
+
+  $('#btnUniRelayout').addEventListener('click', () => uniGraph.relayout());
+
+  // Toggle chips behavior
+  $$('.pipe-toggles .toggle-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      setTimeout(() => {
+        const inp = chip.querySelector('input');
+        chip.classList.toggle('active', Boolean(inp && inp.checked));
+      }, 0);
+    });
+  });
+
+  // Feed / Graph tab switcher
+  $$('#pipeViewTabs .utab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('#pipeViewTabs .utab').forEach((x) => x.classList.remove('active'));
+      btn.classList.add('active');
+      const isGraph = btn.dataset.pv === 'graph';
+      $('#pipeFeedPane').classList.toggle('hidden', isGraph);
+      $('#pipeGraphPane').classList.toggle('hidden', !isGraph);
+      if (isGraph) requestAnimationFrame(() => uniGraph.resizeAndRender());
+    });
+  });
+
+  function renderPipeStages() {
+    const el = $('#pipeStages');
+    const keys = Object.keys(pipeStageMap);
+    if (!keys.length) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = keys
+      .map((k) => {
+        const s = pipeStageMap[k];
+        const countStr = s.count !== undefined && s.count !== null ? ` · ${s.count}` : '';
+        return `<span class="stage-pill ${esc(s.state)}"><i class="sdot"></i>${esc(STAGE_LABELS[k] || k)}${esc(countStr)}</span>`;
+      })
+      .join('');
+  }
+
+  function renderPipeProfiles() {
+    const tf = ($('#pipeProfileFilter').value || '').trim().toLowerCase();
+    const list = tf
+      ? pipeHits.filter((h) => `${h.site} ${h.domain || ''} ${h.source}`.toLowerCase().includes(tf))
+      : pipeHits;
+    $('#pipeProfilesCount').textContent = pipeHits.length;
+    $('#pipeProfilesList').innerHTML = list.length
+      ? list
+          .map(
+            (h) => `<div class="pipe-hit-row">
+              <div class="pipe-hit-left">
+                <span class="pill ${h.source === 'sherlock' ? 'pill-cyan' : 'pill-purple'}">${h.source === 'sherlock' ? 'SH' : 'WMN'}</span>
+                <span class="pipe-hit-site">${esc(h.site)}</span>
+              </div>
+              <a class="btn btn-xs btn-ghost" href="${esc(h.url)}" target="_blank" rel="noopener">↗</a>
+            </div>`
+          )
+          .join('')
+      : '<div class="empty-state">No hits yet</div>';
+  }
+  $('#pipeProfileFilter').addEventListener('input', renderPipeProfiles);
+
+  function addPipeIntelCard(title, badgeHtml, bodyHtml) {
+    const div = document.createElement('div');
+    div.className = 'sheet';
+    div.innerHTML = `<div class="sheet-head"><h2>${esc(title)}</h2><div class="filter-row">${badgeHtml || ''}</div></div>${bodyHtml}`;
+    $('#pipeIntelCards').prepend(div);
+  }
+
+  window._pivotAll = (target) => {
+    $('#quickInput').value = target;
+    $('#pipeTypeBadge').textContent = detectClientType(target);
+    switchView('overview');
+    $('#btnRunPipe').click();
+  };
+
+  function stopPipe() {
+    if (pipeES) { pipeES.close(); pipeES = null; }
+    $('#btnRunPipe').classList.remove('hidden');
+    $('#btnStopPipe').classList.add('hidden');
+  }
+  $('#btnStopPipe').addEventListener('click', stopPipe);
+
+  $('#btnRunPipe').addEventListener('click', () => {
+    const q = $('#quickInput').value.trim();
+    if (!q) return toast('ENTER TARGET');
+    stopPipe();
+
+    const enabledTools = $$('.pipe-toggles input[value]:checked').map((i) => i.value);
+    const autoChain = Boolean($('#pipeChain') && $('#pipeChain').checked);
+    const siteLimit = $('#pipeLimit').value || '200';
+
+    pipeHits = [];
+    pipeSeenUrls = new Set();
+    Object.keys(pipeStageMap).forEach((k) => delete pipeStageMap[k]);
+    $('#pipeIntelCards').innerHTML = '';
+    $('#pipeResultsWrap').classList.remove('hidden');
+    $('#kpiProfiles').textContent = '0';
+    $('#kpiEmails').textContent = '0';
+    $('#kpiAssets').textContent = '0';
+    $('#kpiGraph').textContent = '0';
+    renderPipeProfiles();
+    renderPipeStages();
+
+    $('#btnRunPipe').classList.add('hidden');
+    $('#btnStopPipe').classList.remove('hidden');
+
+    const params = new URLSearchParams({
+      query: q,
+      tools: enabledTools.join(','),
+      auto_chain: autoChain,
+      site_limit: siteLimit,
+    });
+    const es = new EventSource(`/api/pipeline/stream?${params}`);
+    pipeES = es;
+
+    es.addEventListener('start', (ev) => {
+      const d = JSON.parse(ev.data);
+      $('#pipeTypeBadge').textContent = (d.type || 'AUTO').toUpperCase();
+      state.lastModule = 'pipeline';
+      state.lastTarget = d.query;
+    });
+
+    es.addEventListener('stage', (ev) => {
+      const d = JSON.parse(ev.data);
+      pipeStageMap[d.tool] = { state: d.state, count: d.count };
+      renderPipeStages();
+    });
+
+    es.addEventListener('profile_hit', (ev) => {
+      const h = JSON.parse(ev.data);
+      const normUrl = (h.url || '').toLowerCase().replace(/\/$/, '');
+      if (pipeSeenUrls.has(normUrl)) return;
+      pipeSeenUrls.add(normUrl);
+      pipeHits.unshift(h);
+      $('#kpiProfiles').textContent = pipeHits.length;
+      renderPipeProfiles();
+    });
+
+    es.addEventListener('tool_data', (ev) => {
+      const pkt = JSON.parse(ev.data);
+      const tool = pkt.tool;
+      const d = pkt.data || {};
+      const chainTag = pkt.chained_from ? `<span class="pill pill-amber">AUTO ← ${esc(pkt.chained_from)}</span>` : '';
+
+      if (tool === 'email_verify') {
+        const badge = `${chainTag}${evBadge(d.is_reachable)}`;
+        const sx = d.syntax || {}, mx = d.mx || {}, ms = d.misc || {};
+        addPipeIntelCard(
+          `Email Check · ${d.input || ''}`,
+          badge,
+          `${kvGrid({
+            syntax: sx.is_valid_syntax ? 'VALID' : 'INVALID',
+            suggestion: sx.suggestion,
+            mx: mx.accepts_mail ? `${(mx.records || []).length} MX` : 'NONE',
+            disposable: ms.is_disposable ? 'YES' : 'NO',
+            role: ms.is_role_account ? 'YES' : 'NO',
+            b2c: ms.is_b2c ? 'YES' : 'NO',
+          })}`
+        );
+      } else if (tool === 'ghunt' || tool === 'ghunt_gaia') {
+        if (!d.ok) {
+          addPipeIntelCard('GHunt', `${chainTag}<span class="pill pill-amber">NO MATCH</span>`, `<div class="muted">${esc(d.error || 'No public Google profile')}</div>`);
+        } else {
+          const p = d.normalized || {};
+          const svcs = (p.activated_services || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('');
+          const pivBtn = p.gaia_id ? `<button class="btn btn-xs btn-primary" onclick="window._pivotAll('${esc(p.gaia_id)}')">Pivot Gaia →</button>` : '';
+          addPipeIntelCard(
+            'GHunt Account',
+            `${chainTag}<span class="pill pill-green">FOUND</span>${pivBtn}`,
+            `<div style="display:flex;gap:14px;align-items:center;margin-bottom:12px;">
+              ${p.profile_photo && p.profile_photo.url && !p.profile_photo.is_default ? `<img class="portrait-frame" style="width:58px;height:58px;" src="${esc(p.profile_photo.url)}" />` : ''}
+              <div><div class="hit-title">${esc(p.full_name || p.email || p.gaia_id)}</div><div class="muted"><code>${esc(p.gaia_id || '')}</code></div></div>
+            </div>
+            ${svcs ? `<div class="chip-list">${svcs}</div>` : ''}`
+          );
+        }
+      } else if (tool === 'ghunt_drive') {
+        if (!d.ok) addPipeIntelCard('GHunt Drive', '<span class="pill pill-red">ERR</span>', `<div class="muted">${esc(d.error || 'Not found')}</div>`);
+        else {
+          const dr = d.normalized || {};
+          const users = (dr.users || []).slice(0, 8);
+          addPipeIntelCard(
+            `Drive · ${dr.title || dr.id}`,
+            '<span class="pill pill-green">FOUND</span>',
+            `${kvGrid({ id: dr.id, mime: dr.mime_type, modified: dr.modified_date })}${
+              users.length ? `<div class="chip-list mt-sm">${users.map((u) => `<span class="id-token">${esc(u.email_address || u.name)} ${u.email_address ? `<button class="copy-btn" onclick="window._pivotAll('${esc(u.email_address)}')">Pivot→</button>` : ''}</span>`).join('')}</div>` : ''
+            }`
+          );
+        }
+      } else if (tool === 'ghunt_geo') {
+        if (!d.ok) addPipeIntelCard('GHunt BSSID', '<span class="pill pill-red">ERR</span>', `<div class="muted">${esc(d.error || 'Not found')}</div>`);
+        else {
+          const g = d.normalized || {};
+          addPipeIntelCard('Geolocation', '<span class="pill pill-green">FIX</span>', kvGrid({ lat: g.latitude, lng: g.longitude, accuracy: g.accuracy, address: g.pretty_address }));
+        }
+      } else if (tool === 'sylva') {
+        const sum = d.summary || {};
+        const gh = d.github || {};
+        const emails = (sum.emails_found || []).map((em) => `<span class="id-token">${esc(em)} <button class="copy-btn" onclick="window._pivotAll('${esc(em)}')">Pivot→</button></span>`).join('');
+        const handles = (sum.handles_found || []).map((h) => `<span class="id-token">@${esc(h)} <button class="copy-btn" onclick="window._pivotAll('${esc(h)}')">Pivot→</button></span>`).join('');
+        const blogBtn = (gh.profile && gh.profile.blog) ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotAll('${esc(gh.profile.blog)}')">Spider Blog →</button>` : '';
+        addPipeIntelCard(
+          'Sylva Identity',
+          `<span class="meta-tag">${(sum.emails_found || []).length} emails</span>${blogBtn}`,
+          `${kvGrid({ repos: sum.github_repos, commits: sum.commit_identities, pgp: sum.pgp_hits, reddit: sum.reddit_found ? 'YES' : 'NO' })}${emails ? `<div class="chip-list mt-sm">${emails}</div>` : ''}${handles ? `<div class="chip-list mt-sm">${handles}</div>` : ''}`
+        );
+      } else if (tool === 'sylva_phone') {
+        addPipeIntelCard('Phone Intel', d.valid ? '<span class="pill pill-green">VALID</span>' : '<span class="pill pill-red">INVALID</span>', kvGrid(d));
+      } else if (tool === 'sylva_domain') {
+        addPipeIntelCard('Domain Parse', '<span class="pill pill-cyan">DNS</span>', kvGrid(d));
+      } else if (tool === 'spiderdal') {
+        const sites = (d.data && d.data.sites) || [];
+        const pkgs = (d.data && d.data.packages) || [];
+        $('#kpiAssets').textContent = sites.length + pkgs.length;
+        addPipeIntelCard(
+          'SpiderDAL Assets',
+          `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
+          `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      }
+    });
+
+    es.addEventListener('done', (ev) => {
+      const d = JSON.parse(ev.data);
+      const sum = d.summary || {};
+      $('#kpiEmails').textContent = sum.emails ?? (d.discovered_emails || []).length;
+      if (sum.assets) $('#kpiAssets').textContent = sum.assets;
+      const g = d.graph || { nodes: [], edges: [] };
+      state.lastGraph = g;
+      state.lastResult = { ok: true, module: 'pipeline', query: q, summary: sum, profiles: pipeHits, graph: g };
+      uniGraph.setData(g);
+      stopPipe();
+      toast(`DONE · ${pipeHits.length} PROFILES · ${g.nodes.length} NODES`);
+    });
+
+    es.onerror = () => stopPipe();
   });
 
   loadStatus();

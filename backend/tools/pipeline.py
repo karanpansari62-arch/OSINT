@@ -1,0 +1,387 @@
+"""Unified Cross-Tool Orchestrator Pipeline (SSE).
+
+Connects ALL 5 integrated repos into ONE interconnected live investigation flow:
+  - GHunt (Email, Gaia ID, Drive, BSSID, SpiderDAL)
+  - Sherlock (572 sites)
+  - WhatsMyName (691 sites)
+  - Sylva (GitHub, Reddit, PGP, Phone, Domain, Patterns, Branching)
+  - Reacher check-if-email-exists (Email Check)
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+
+from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
+from tools import email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
+import storage
+
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
+MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+GAIA_RE = re.compile(r"^\d{15,25}$")
+PHONE_RE = re.compile(r"^\+?[\d][\d\s\-\(\)]{6,20}$")
+
+
+def detect_target_type(raw: str) -> str:
+    v = raw.strip()
+    if EMAIL_RE.fullmatch(v):
+        return "email"
+    if "drive.google.com" in v or "docs.google.com" in v:
+        return "drive"
+    if MAC_RE.fullmatch(v):
+        return "bssid"
+    if GAIA_RE.fullmatch(v):
+        return "gaia"
+    if PHONE_RE.fullmatch(v) and (v.startswith("+") or sum(c.isdigit() for c in v) >= 8):
+        return "phone"
+    if "." in v and " " not in v and not v.startswith("@"):
+        return "domain"
+    return "username"
+
+
+class CorrelationGraph:
+    def __init__(self, root_label: str, root_type: str = "target") -> None:
+        self.root_id = f"target:{root_label.lower()}"
+        self.nodes: Dict[str, Dict[str, Any]] = {}
+        self.edges: List[Dict[str, str]] = []
+        self._edge_keys: set[tuple[str, str, str]] = set()
+        self.add_node(self.root_id, root_label, root_type, "input")
+
+    def add_node(self, nid: str, label: str, ntype: str, source: str, url: str = "", pivot: str = "") -> str:
+        if nid not in self.nodes:
+            self.nodes[nid] = {
+                "id": nid,
+                "label": label,
+                "type": ntype,
+                "source": source,
+                "url": url,
+                "pivot": pivot or label,
+            }
+        return nid
+
+    def add_edge(self, src: str, dst: str, label: str = "linked") -> None:
+        if src == dst:
+            return
+        k = (src, dst, label)
+        if k not in self._edge_keys:
+            self._edge_keys.add(k)
+            self.edges.append({"source": src, "target": dst, "label": label})
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"nodes": list(self.nodes.values()), "edges": self.edges}
+
+
+def _sse(event: str, payload: Dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
+
+
+async def stream_unified_pipeline(
+    query: str,
+    enabled_tools: Optional[List[str]] = None,
+    auto_chain: bool = True,
+    include_nsfw: bool = False,
+    site_limit: int = 200,
+    concurrency: int = 35,
+) -> AsyncIterator[str]:
+    q = query.strip()
+    qtype = detect_target_type(q)
+    active = set(enabled_tools) if enabled_tools else {
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal"
+    }
+    graph = CorrelationGraph(q)
+    summary: Dict[str, Any] = {
+        "query": q,
+        "type": qtype,
+        "profiles": 0,
+        "emails": 0,
+        "assets": 0,
+        "tools_completed": [],
+    }
+    discovered_emails: set[str] = set()
+    discovered_domains: set[str] = set()
+    seen_profile_urls: set[str] = set()
+    cfg = storage.get_settings_raw()
+
+    def register_email(em: str, src: str, parent_id: str, edge_label: str) -> None:
+        low = em.strip().lower()
+        if not low or not EMAIL_RE.fullmatch(low):
+            return
+        discovered_emails.add(low)
+        nid = graph.add_node(f"email:{low}", low, "email", src, pivot=low)
+        graph.add_edge(parent_id, nid, edge_label)
+
+    def register_domain(dom: str, src: str, parent_id: str, edge_label: str) -> None:
+        d = dom.strip()
+        if not d or "." not in d:
+            return
+        url = d if d.startswith(("http://", "https://")) else f"https://{d}"
+        clean = d.replace("https://", "").replace("http://", "").strip("/")
+        discovered_domains.add(url)
+        nid = graph.add_node(f"domain:{clean.lower()}", clean, "domain", src, url=url, pivot=clean)
+        graph.add_edge(parent_id, nid, edge_label)
+
+    yield _sse("start", {"query": q, "type": qtype, "enabled": sorted(active), "auto_chain": auto_chain})
+
+    # --- DRIVE ---
+    if qtype == "drive":
+        fid = extract_drive_id(q)
+        yield _sse("stage", {"tool": "ghunt_drive", "state": "running"})
+        res = await run_cli_module("drive", [fid], target_label=fid)
+        if res.get("ok"):
+            users = (res.get("normalized") or {}).get("users") or []
+            for u in users:
+                if u.get("email_address"):
+                    register_email(u["email_address"], "ghunt", graph.root_id, u.get("role", "user"))
+                if u.get("gaia_id"):
+                    gid = graph.add_node(f"gaia:{u['gaia_id']}", f"Gaia {u['gaia_id']}", "gaia", "ghunt", pivot=str(u["gaia_id"]))
+                    graph.add_edge(graph.root_id, gid, u.get("role", "user"))
+        yield _sse("tool_data", {"tool": "ghunt_drive", "data": res})
+        yield _sse("stage", {"tool": "ghunt_drive", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
+        summary["emails"] = len(discovered_emails)
+        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": sorted(discovered_emails)})
+        return
+
+    # --- BSSID ---
+    if qtype == "bssid":
+        yield _sse("stage", {"tool": "ghunt_geo", "state": "running"})
+        res = await run_cli_module("geolocate", ["-b", q], target_label=q)
+        yield _sse("tool_data", {"tool": "ghunt_geo", "data": res})
+        yield _sse("stage", {"tool": "ghunt_geo", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
+        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        return
+
+    # --- GAIA ---
+    if qtype == "gaia":
+        yield _sse("stage", {"tool": "ghunt_gaia", "state": "running"})
+        res = await run_cli_module("gaia", [q], target_label=q)
+        yield _sse("tool_data", {"tool": "ghunt_gaia", "data": res})
+        yield _sse("stage", {"tool": "ghunt_gaia", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
+        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        return
+
+    # --- PHONE ---
+    if qtype == "phone":
+        yield _sse("stage", {"tool": "sylva_phone", "state": "running"})
+        res = await sylva_tool.analyze_phone(q, region="IN", veriphone_key=cfg.get("veriphone_key", ""))
+        yield _sse("tool_data", {"tool": "sylva_phone", "data": res})
+        yield _sse("stage", {"tool": "sylva_phone", "state": "done", "count": 1 if res.get("valid") else 0})
+        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        return
+
+    # --- DOMAIN ---
+    if qtype == "domain":
+        if "sylva" in active:
+            yield _sse("stage", {"tool": "sylva_domain", "state": "running"})
+            dom = sylva_tool.analyze_domain(q)
+            yield _sse("tool_data", {"tool": "sylva_domain", "data": dom})
+            yield _sse("stage", {"tool": "sylva_domain", "state": "done", "count": 1})
+        if "spiderdal" in active:
+            yield _sse("stage", {"tool": "spiderdal", "state": "running"})
+            dal = await run_spiderdal_live(url=q, max_rounds=2)
+            sites = (dal.get("data") or {}).get("sites") or []
+            pkgs = (dal.get("data") or {}).get("packages") or []
+            for s in sites:
+                register_domain(s.get("site", ""), "ghunt", graph.root_id, "dal_site")
+            for p in pkgs:
+                pn = p.get("package_name", "")
+                if pn:
+                    nid = graph.add_node(f"pkg:{pn}", pn, "package", "ghunt", url=f"https://play.google.com/store/apps/details?id={pn}", pivot=pn)
+                    graph.add_edge(graph.root_id, nid, "dal_app")
+            summary["assets"] += len(sites) + len(pkgs)
+            yield _sse("tool_data", {"tool": "spiderdal", "data": dal})
+            yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+        yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
+        return
+
+    # --- EMAIL OR USERNAME (FULL INTERCONNECTED PIPELINE) ---
+    is_email = qtype == "email"
+    handle = q.split("@", 1)[0] if is_email else q.lstrip("@")
+    if is_email:
+        discovered_emails.add(q.lower())
+
+    async def run_email_check(target_em: str) -> None:
+        yield_needed = await email_verify_tool.verify_email(target_em, check_smtp=False, check_gravatar=True)
+        return yield_needed
+
+    async def run_ghunt_em(target_em: str) -> Dict[str, Any]:
+        return await run_cli_module("email", [target_em], target_label=target_em)
+
+    # Kick off fast structured lookups concurrently
+    bg_tasks: Dict[str, asyncio.Task[Any]] = {}
+    if is_email and "email_verify" in active:
+        yield _sse("stage", {"tool": "email_verify", "state": "running"})
+        bg_tasks["email_verify"] = asyncio.create_task(run_email_check(q))
+    if is_email and "ghunt" in active:
+        yield _sse("stage", {"tool": "ghunt", "state": "running"})
+        bg_tasks["ghunt"] = asyncio.create_task(run_ghunt_em(q))
+    if "sylva" in active:
+        yield _sse("stage", {"tool": "sylva", "state": "running"})
+        bg_tasks["sylva"] = asyncio.create_task(sylva_tool.run_branch(q, depth=2, settings=cfg))
+
+    # Stream Sherlock + WhatsMyName live in parallel via an asyncio.Queue
+    queue: asyncio.Queue[Optional[Tuple[str, Dict[str, Any]]]] = asyncio.Queue()
+    stream_workers: List[asyncio.Task[None]] = []
+
+    async def _pump_sherlock() -> None:
+        try:
+            async for ev, payload in sherlock_tool.stream_scan(handle, include_nsfw=include_nsfw, concurrency=concurrency, timeout=7.0, limit=site_limit):
+                await queue.put(("sherlock_" + ev, payload))
+        finally:
+            await queue.put(None)
+
+    async def _pump_wmn() -> None:
+        try:
+            async for ev, payload in wmn_tool.stream_scan(handle, include_nsfw=include_nsfw, concurrency=concurrency, timeout=7.0, limit=site_limit):
+                await queue.put(("wmn_" + ev, payload))
+        finally:
+            await queue.put(None)
+
+    if "sherlock" in active:
+        yield _sse("stage", {"tool": "sherlock", "state": "running"})
+        stream_workers.append(asyncio.create_task(_pump_sherlock()))
+    if "wmn" in active:
+        yield _sse("stage", {"tool": "wmn", "state": "running"})
+        stream_workers.append(asyncio.create_task(_pump_wmn()))
+
+    sh_found = 0
+    wmn_found = 0
+    finished_pumps = 0
+    emitted_bg: set[str] = set()
+
+    while finished_pumps < len(stream_workers) or len(emitted_bg) < len(bg_tasks):
+        # Emit any completed background task immediately
+        for name, task in bg_tasks.items():
+            if name in emitted_bg or not task.done():
+                continue
+            emitted_bg.add(name)
+            try:
+                res = task.result()
+            except Exception as exc:
+                res = {"ok": False, "error": str(exc)}
+
+            if name == "email_verify":
+                yield _sse("tool_data", {"tool": "email_verify", "data": res})
+                yield _sse("stage", {"tool": "email_verify", "state": "done", "count": res.get("is_reachable", "ok")})
+            elif name == "ghunt":
+                if res.get("ok"):
+                    norm = res.get("normalized") or {}
+                    gid = norm.get("gaia_id")
+                    if gid:
+                        gnid = graph.add_node(f"gaia:{gid}", f"Gaia {gid}", "gaia", "ghunt", pivot=str(gid))
+                        graph.add_edge(graph.root_id, gnid, "gaia_id")
+                yield _sse("tool_data", {"tool": "ghunt", "data": res})
+                yield _sse("stage", {"tool": "ghunt", "state": "done" if res.get("ok") else "error", "count": 1 if res.get("ok") else 0})
+            elif name == "sylva":
+                gh = (res.get("github") or {}) if isinstance(res, dict) else {}
+                prof = gh.get("profile") or {}
+                if prof.get("login"):
+                    gh_id = graph.add_node(f"profile:github:{prof['login']}", f"GitHub @{prof['login']}", "profile", "sylva", url=prof.get("html_url", ""), pivot=prof["login"])
+                    graph.add_edge(graph.root_id, gh_id, "github")
+                    if prof.get("blog"):
+                        register_domain(prof["blog"], "sylva", gh_id, "website")
+                for em in (res.get("summary") or {}).get("emails_found", []):
+                    register_email(em, "sylva", graph.root_id, "email_leak")
+                rd = (res.get("reddit") or {}) if isinstance(res, dict) else {}
+                if rd.get("found"):
+                    rd_id = graph.add_node(f"profile:reddit:{rd.get('username')}", f"Reddit u/{rd.get('username')}", "profile", "sylva", url=f"https://www.reddit.com/user/{rd.get('username')}", pivot=rd.get("username", ""))
+                    graph.add_edge(graph.root_id, rd_id, "reddit")
+                    for sub in (rd.get("top_subreddits") or [])[:5]:
+                        snid = graph.add_node(f"sub:{sub['subreddit'].lower()}", f"r/{sub['subreddit']}", "subreddit", "sylva", url=f"https://www.reddit.com/r/{sub['subreddit']}", pivot=sub["subreddit"])
+                        graph.add_edge(rd_id, snid, "active")
+                for h in ((res.get("pgp") or {}).get("hits") or []):
+                    pnid = graph.add_node(f"pgp:{h.get('provider')}", f"PGP {h.get('provider')}", "pgp", "sylva", url=h.get("profile_url", ""))
+                    graph.add_edge(graph.root_id, pnid, "pgp")
+                cnt = len((res.get("summary") or {}).get("emails_found", [])) + (1 if prof.get("login") else 0) + (1 if rd.get("found") else 0)
+                yield _sse("tool_data", {"tool": "sylva", "data": res})
+                yield _sse("stage", {"tool": "sylva", "state": "done", "count": cnt})
+
+        if finished_pumps >= len(stream_workers):
+            await asyncio.sleep(0.05)
+            continue
+
+        try:
+            item = await asyncio.wait_for(queue.get(), timeout=0.15)
+        except asyncio.TimeoutError:
+            continue
+
+        if item is None:
+            finished_pumps += 1
+            continue
+
+        ev_name, payload = item
+        if ev_name == "sherlock_result":
+            if payload.get("status") == "found":
+                sh_found += 1
+                u = (payload.get("url") or "").lower().rstrip("/")
+                if u not in seen_profile_urls:
+                    seen_profile_urls.add(u)
+                    summary["profiles"] += 1
+                nid = graph.add_node(f"profile:sh:{payload.get('domain') or payload.get('site')}", payload.get("site", ""), "profile", "sherlock", url=payload.get("url", ""), pivot=handle)
+                graph.add_edge(graph.root_id, nid, "sherlock")
+                yield _sse("profile_hit", {"source": "sherlock", **payload})
+            yield _sse("progress", {"tool": "sherlock", **payload.get("progress", {})})
+        elif ev_name == "sherlock_done":
+            yield _sse("stage", {"tool": "sherlock", "state": "done", "count": sh_found})
+        elif ev_name == "wmn_result":
+            if payload.get("status") == "found":
+                wmn_found += 1
+                u = (payload.get("url") or "").lower().rstrip("/")
+                if u not in seen_profile_urls:
+                    seen_profile_urls.add(u)
+                    summary["profiles"] += 1
+                nid = graph.add_node(f"profile:wmn:{payload.get('domain') or payload.get('site')}", payload.get("site", ""), "profile", "wmn", url=payload.get("url", ""), pivot=handle)
+                graph.add_edge(graph.root_id, nid, "wmn")
+                yield _sse("profile_hit", {"source": "wmn", **payload})
+            yield _sse("progress", {"tool": "wmn", **payload.get("progress", {})})
+        elif ev_name == "wmn_done":
+            yield _sse("stage", {"tool": "wmn", "state": "done", "count": wmn_found})
+
+    # --- AUTO-CHAIN STEP (Interconnect discoveries across tools!) ---
+    if auto_chain:
+        # 1) Newly leaked email from Sylva (when initial query was a username) -> Verify + GHunt!
+        if not is_email and discovered_emails:
+            chain_em = sorted(discovered_emails)[0]
+            if "email_verify" in active:
+                yield _sse("stage", {"tool": "email_verify", "state": "running"})
+                ev_res = await run_email_check(chain_em)
+                yield _sse("tool_data", {"tool": "email_verify", "data": ev_res, "chained_from": "sylva"})
+                yield _sse("stage", {"tool": "email_verify", "state": "done", "count": ev_res.get("is_reachable", "ok")})
+            if "ghunt" in active:
+                yield _sse("stage", {"tool": "ghunt", "state": "running"})
+                gh_res = await run_ghunt_em(chain_em)
+                if gh_res.get("ok"):
+                    gid = (gh_res.get("normalized") or {}).get("gaia_id")
+                    if gid:
+                        gnid = graph.add_node(f"gaia:{gid}", f"Gaia {gid}", "gaia", "ghunt", pivot=str(gid))
+                        graph.add_edge(f"email:{chain_em}", gnid, "gaia_id")
+                yield _sse("tool_data", {"tool": "ghunt", "data": gh_res, "chained_from": "sylva"})
+                yield _sse("stage", {"tool": "ghunt", "state": "done" if gh_res.get("ok") else "error", "count": 1 if gh_res.get("ok") else 0})
+
+        # 2) Discovered blog/website -> SpiderDAL!
+        if discovered_domains and "spiderdal" in active:
+            dom_url = sorted(discovered_domains)[0]
+            yield _sse("stage", {"tool": "spiderdal", "state": "running"})
+            dal_res = await run_spiderdal_live(url=dom_url, max_rounds=1)
+            sites = (dal_res.get("data") or {}).get("sites") or []
+            pkgs = (dal_res.get("data") or {}).get("packages") or []
+            for p in pkgs:
+                pn = p.get("package_name", "")
+                if pn:
+                    nid = graph.add_node(f"pkg:{pn}", pn, "package", "ghunt", url=f"https://play.google.com/store/apps/details?id={pn}", pivot=pn)
+                    graph.add_edge(graph.root_id, nid, "dal_app")
+            summary["assets"] += len(sites) + len(pkgs)
+            yield _sse("tool_data", {"tool": "spiderdal", "data": dal_res, "chained_from": "sylva"})
+            yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+
+    summary["emails"] = len(discovered_emails)
+    yield _sse(
+        "done",
+        {
+            "summary": summary,
+            "graph": graph.to_dict(),
+            "discovered_emails": sorted(discovered_emails),
+            "discovered_domains": sorted(discovered_domains),
+        },
+    )

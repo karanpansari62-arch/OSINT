@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
+from tools import email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -72,6 +72,28 @@ async def api_status() -> Dict[str, Any]:
 @app.get("/api/tools")
 async def api_tools() -> Dict[str, Any]:
     return get_registered_tools(get_status())
+
+
+@app.get("/api/pipeline/stream")
+async def api_pipeline_stream(
+    query: str = Query(..., min_length=1, max_length=300),
+    tools: str = Query("ghunt,email_verify,sherlock,wmn,sylva,spiderdal"),
+    auto_chain: bool = Query(True),
+    include_nsfw: bool = Query(False),
+    site_limit: int = Query(180, ge=20, le=700),
+) -> StreamingResponse:
+    enabled = [t.strip() for t in tools.split(",") if t.strip()]
+    return StreamingResponse(
+        pipeline.stream_unified_pipeline(
+            query=query,
+            enabled_tools=enabled,
+            auto_chain=auto_chain,
+            include_nsfw=include_nsfw,
+            site_limit=site_limit,
+        ),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+    )
 
 
 class SylvaRequest(BaseModel):
