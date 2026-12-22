@@ -83,5 +83,10 @@
     "url": "https://github.com/sundowndev/phoneinfoga.git",
     "commit": "55807b05b753dab7bc6fe67403ca385668dda179",
     "branch": "master"
+  },
+  "CheatSheetSeries": {
+    "url": "https://github.com/OWASP/CheatSheetSeries.git",
+    "commit": "9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0",
+    "branch": "master"
   }
 }

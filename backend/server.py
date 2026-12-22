@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -579,6 +579,25 @@ async def api_phoneinfoga_scan(req: PhoneInfogaRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": bool(data.get("ok")), "module": "phoneinfoga", "target": data.get("number") or req.phone, "data": data}
+
+
+@app.get("/api/tools/owasp-guides/meta")
+async def api_owasp_guides_meta() -> Dict[str, Any]:
+    return owasp_guides_tool.get_meta()
+
+
+@app.get("/api/tools/owasp-guides/search")
+async def api_owasp_guides_search(q: str = Query(""), limit: int = Query(50, ge=1, le=150)) -> Dict[str, Any]:
+    items = owasp_guides_tool.search_guides(q, limit=limit)
+    return {"count": len(items), "guides": items}
+
+
+@app.get("/api/tools/owasp-guides/read/{slug}")
+async def api_owasp_guides_read(slug: str) -> Dict[str, Any]:
+    doc = owasp_guides_tool.read_guide(slug)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Guide not found.")
+    return doc
 
 
 @app.get("/api/tools/aquatone/meta")

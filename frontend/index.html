@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OSINT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=pinfo1" />
+  <link rel="stylesheet" href="/static/styles.css?v=owasp1" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,6 +21,7 @@
           </div>
           <nav class="topbar-nav" aria-label="Primary">
             <button class="top-nav-btn active" data-view="overview">Scan</button>
+            <button class="top-nav-btn" data-view="guides">Guides</button>
             <button class="top-nav-btn" data-view="dossiers">Saved <span id="navDossiersCount">0</span></button>
             <button class="top-nav-btn" data-view="session">Session <span id="navSessionBadge">—</span></button>
           </nav>
@@ -1005,6 +1006,24 @@
         <div id="dynamicOutput" class="stack-gap"></div>
       </section>
 
+      <!-- DEFENSIVE REFERENCE: OWASP CHEAT SHEET SERIES -->
+      <section class="view" id="view-guides">
+        <div class="dispatch-box">
+          <div class="dispatch-row">
+            <input id="owaspSearch" class="input input-lg" type="text" placeholder="Search 145 OWASP Cheat Sheets (CSP, HSTS, Auth, XSS, Docker, TLS…)" autocomplete="off" />
+            <span class="meta-tag" id="owaspMeta">—</span>
+          </div>
+        </div>
+        <div class="two-col" style="grid-template-columns:360px 1fr;">
+          <div class="sheet" style="padding:0;">
+            <div class="pipe-scroll" id="owaspList" style="max-height:640px;"></div>
+          </div>
+          <div class="sheet" id="owaspReader">
+            <div class="empty-state">Select a cheat sheet from the list to read.</div>
+          </div>
+        </div>
+      </section>
+
       <!-- SYSTEM: SESSION -->
       <section class="view" id="view-session">
         <div class="two-col">
@@ -1050,6 +1069,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=pinfo1"></script>
+  <script src="/static/app.js?v=owasp1"></script>
 </body>
 </html>

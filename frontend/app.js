@@ -34,6 +34,7 @@
     gdns: 'gDNS (DoH)',
     recon_ng: 'Recon-ng',
     maryam: 'Maryam',
+    guides: 'OWASP Guides',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -92,6 +93,7 @@
     if (view === 'gdns') loadGdMeta();
     if (view === 'recon_ng') loadRnMeta();
     if (view === 'maryam') loadMyMeta();
+    if (view === 'guides') loadOwaspGuides();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -3604,6 +3606,72 @@
     if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
     else toast('SYNC FAILED');
   });
+
+  // --- OWASP Cheat Sheet Series (Defensive Reference Library — 145 guides) ---
+  function safeMdPreview(md) {
+    const lines = String(md || '').split('\n');
+    const out = [];
+    let inCode = false;
+    for (const raw of lines) {
+      if (raw.trim().startsWith('```')) {
+        out.push(inCode ? '</pre>' : '<pre>');
+        inCode = !inCode;
+        continue;
+      }
+      if (inCode) {
+        out.push(esc(raw));
+        continue;
+      }
+      const ln = raw.trimEnd();
+      if (ln.startsWith('### ')) out.push(`<h3 class="mt-md">${esc(ln.slice(4))}</h3>`);
+      else if (ln.startsWith('## ')) out.push(`<h2 class="mt-md" style="border-bottom:1px solid var(--rule);padding-bottom:4px;">${esc(ln.slice(3))}</h2>`);
+      else if (ln.startsWith('# ')) out.push(`<h1 style="font-family:var(--serif);margin-bottom:8px;">${esc(ln.slice(2))}</h1>`);
+      else if (ln.startsWith('- ') || ln.startsWith('* ')) out.push(`<div class="meta-tag" style="color:var(--ink);padding-left:12px;">• ${esc(ln.slice(2))}</div>`);
+      else if (!ln.trim()) out.push('<div style="height:6px;"></div>');
+      else out.push(`<p style="font-size:13.5px;line-height:1.6;margin:4px 0;">${esc(ln)}</p>`);
+    }
+    if (inCode) out.push('</pre>');
+    return out.join('\n');
+  }
+
+  async function loadOwaspGuides(query = '') {
+    try {
+      const r = await fetch(`/api/tools/owasp-guides/search?q=${encodeURIComponent(query)}&limit=150`);
+      const d = await r.json();
+      if ($('#owaspMeta')) $('#owaspMeta').textContent = `${d.count} guides`;
+      if (!$('#owaspList')) return;
+      $('#owaspList').innerHTML = (d.guides || []).map((g) => `
+        <button class="pipe-hit-row" style="width:100%;text-align:left;cursor:pointer;border:none;border-bottom:1px solid var(--rule);background:transparent;" onclick="window._openGuide('${esc(g.slug)}')">
+          <div>
+            <div class="hit-title">${esc(g.title)}</div>
+            ${g.snippet ? `<div class="meta-tag">${esc(g.snippet.slice(0, 110))}…</div>` : ''}
+          </div>
+        </button>`).join('') || '<div class="empty-state">No guides found</div>';
+    } catch { /* ignore */ }
+  }
+
+  window._openGuide = async (slug) => {
+    switchView('guides');
+    const reader = $('#owaspReader');
+    if (!reader) return;
+    reader.innerHTML = '<div class="muted">Loading…</div>';
+    try {
+      const r = await fetch(`/api/tools/owasp-guides/read/${encodeURIComponent(slug)}`);
+      if (!r.ok) { reader.innerHTML = '<div class="muted">Guide not found.</div>'; return; }
+      const d = await r.json();
+      reader.innerHTML = `<div style="max-height:620px;overflow-y:auto;padding-right:6px;">${safeMdPreview(d.markdown)}</div>`;
+    } catch {
+      reader.innerHTML = '<div class="muted">Failed to load guide.</div>';
+    }
+  };
+
+  if ($('#owaspSearch')) {
+    let owTimer = null;
+    $('#owaspSearch').addEventListener('input', (e) => {
+      clearTimeout(owTimer);
+      owTimer = setTimeout(() => loadOwaspGuides(e.target.value.trim()), 150);
+    });
+  }
 
   loadStatus();
 })();
