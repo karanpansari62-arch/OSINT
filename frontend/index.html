@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=disp1" />
+  <link rel="stylesheet" href="/static/styles.css?v=aqua1" />
 </head>
 <body>
   <div class="app-shell">
@@ -90,6 +90,7 @@
             <label class="toggle-chip active"><input type="checkbox" value="wmn" checked /> WhatsMyName</label>
             <label class="toggle-chip active"><input type="checkbox" value="sylva" checked /> Sylva</label>
             <label class="toggle-chip active"><input type="checkbox" value="spiderdal" checked /> SpiderDAL</label>
+            <label class="toggle-chip active"><input type="checkbox" value="aquatone" checked /> Aquatone</label>
             <label class="toggle-chip chain-chip active"><input type="checkbox" id="pipeChain" checked /> Auto-Chain</label>
           </div>
 
@@ -518,6 +519,35 @@
         <div id="evOutput" class="stack-gap"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: AQUATONE -->
+      <section class="view" id="view-aquatone">
+        <div class="dispatch-box">
+          <textarea id="aqInput" class="input textarea" rows="3" placeholder="example.com&#10;sub.example.com&#10;https://target.org"></textarea>
+          <div class="toolbar-row">
+            <div class="checks">
+              <select id="aqPorts" class="select select-sm">
+                <option value="small" selected>Small (80, 443)</option>
+                <option value="medium">Medium (5 ports)</option>
+                <option value="large">Large (17 ports)</option>
+                <option value="xlarge">XLarge (69 ports)</option>
+              </select>
+              <label class="checkbox-inline"><input type="checkbox" id="aqShots" checked /> Screenshots</label>
+              <span class="meta-tag" id="aqMeta">—</span>
+            </div>
+            <button id="btnRunAq" class="btn btn-primary">Run</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip hidden" id="aqStats">
+          <div class="kpi-cell"><div class="kpi-label">Hosts</div><div class="kpi-value" id="aqStatHosts">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Live</div><div class="kpi-value" id="aqStatLive" style="color:var(--sage);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Takeover</div><div class="kpi-value" id="aqStatTake" style="color:var(--accent);">0</div></div>
+          <div class="kpi-cell"><div class="kpi-label">Shots</div><div class="kpi-value" id="aqStatShots">0</div></div>
+        </div>
+
+        <div id="aqOutput" class="aq-grid"></div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -569,6 +599,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=burner1"></script>
+  <script src="/static/app.js?v=aqua1"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@ import re
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from ghunt_engine import extract_drive_id, run_cli_module, run_spiderdal_live
-from tools import disposable_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
+from tools import aquatone_tool, disposable_tool, email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
@@ -88,7 +88,7 @@ async def stream_unified_pipeline(
     q = query.strip()
     qtype = detect_target_type(q)
     active = set(enabled_tools) if enabled_tools else {
-        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal"
+        "ghunt", "email_verify", "sherlock", "wmn", "sylva", "spiderdal", "aquatone"
     }
     graph = CorrelationGraph(q)
     summary: Dict[str, Any] = {
@@ -194,6 +194,12 @@ async def stream_unified_pipeline(
             summary["assets"] += len(sites) + len(pkgs)
             yield _sse("tool_data", {"tool": "spiderdal", "data": dal})
             yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+        if "aquatone" in active:
+            yield _sse("stage", {"tool": "aquatone", "state": "running"})
+            aq = await aquatone_tool.scan_targets([q], ports_preset="small", take_screenshots=True)
+            summary["assets"] += aq.get("live_pages", 0)
+            yield _sse("tool_data", {"tool": "aquatone", "data": aq})
+            yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq.get("live_pages", 0)})
         yield _sse("done", {"summary": summary, "graph": graph.to_dict(), "discovered_emails": []})
         return
 
@@ -376,6 +382,15 @@ async def stream_unified_pipeline(
             summary["assets"] += len(sites) + len(pkgs)
             yield _sse("tool_data", {"tool": "spiderdal", "data": dal_res, "chained_from": "sylva"})
             yield _sse("stage", {"tool": "spiderdal", "state": "done", "count": len(sites) + len(pkgs)})
+
+        # 3) Discovered blog/website -> Aquatone screenshot & tech fingerprint!
+        if discovered_domains and "aquatone" in active:
+            dom_url = sorted(discovered_domains)[0]
+            yield _sse("stage", {"tool": "aquatone", "state": "running"})
+            aq_res = await aquatone_tool.scan_targets([dom_url], ports_preset="small", take_screenshots=True)
+            summary["assets"] += aq_res.get("live_pages", 0)
+            yield _sse("tool_data", {"tool": "aquatone", "data": aq_res, "chained_from": "sylva"})
+            yield _sse("stage", {"tool": "aquatone", "state": "done", "count": aq_res.get("live_pages", 0)})
 
     summary["emails"] = len(discovered_emails)
     disposable_found = sorted(e for e in discovered_emails if disposable_tool.index.is_disposable(e))

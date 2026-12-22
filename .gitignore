@@ -9,6 +9,7 @@ venv/
 data/*.db
 data/*.db-journal
 data/*.db-wal
+data/screenshots/
 *.m
 .env
 

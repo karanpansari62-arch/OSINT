@@ -25,6 +25,7 @@
     sylva: 'Sylva',
     wmn: 'WhatsMyName',
     email_verify: 'Email Check',
+    aquatone: 'Aquatone',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -74,6 +75,7 @@
     if (view === 'sylva') loadSylvaMeta();
     if (view === 'wmn') loadWmnStats();
     if (view === 'email_verify') loadEvMeta();
+    if (view === 'aquatone') loadAqMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -1100,6 +1102,9 @@
       switchView('email_verify');
       $('#evInput').value = d.target || '';
       $('#evOutput').innerHTML = renderEvResult(d.data && d.data.data ? d.data.data : d.data);
+    } else if (d.module === 'aquatone') {
+      switchView('aquatone');
+      renderAqPages((d.data && d.data.data) || d.data || {});
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -1777,6 +1782,7 @@
     sylva_phone: 'Phone',
     sylva_domain: 'Domain',
     spiderdal: 'SpiderDAL',
+    aquatone: 'Aquatone',
   };
 
   const UNI_COLORS = {
@@ -2149,6 +2155,22 @@
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
         );
+      } else if (tool === 'aquatone') {
+        const pages = (d.pages || []).filter((p) => p.status != null);
+        addPipeIntelCard(
+          'Aquatone Web Flyover',
+          `${chainTag}<span class="meta-tag">${pages.length} live</span>`,
+          pages.slice(0, 3).map((p) => `
+            <div class="mb-md">
+              ${p.screenshot_url ? `<img class="aq-shot" style="height:170px;border:1px solid var(--rule-strong);margin-bottom:8px;" src="${esc(p.screenshot_url)}" alt="${esc(p.url)}" />` : ''}
+              <div class="hit-title"><a href="${esc(p.url)}" target="_blank">${esc(p.title || p.url)}</a></div>
+              <div class="hit-meta">
+                <span class="pill ${p.status < 400 ? 'pill-green' : 'pill-amber'}">${p.status}</span>
+                ${p.takeover ? `<span class="pill pill-red">TAKEOVER: ${esc(p.takeover)}</span>` : ''}
+                ${(p.tech || []).slice(0, 6).map((t) => `<span class="chip">${esc(t.name)}</span>`).join('')}
+              </div>
+            </div>`).join('') || '<div class="muted">No live HTTP pages</div>'
+        );
       }
     });
 
@@ -2166,6 +2188,78 @@
     });
 
     es.onerror = () => stopPipe();
+  });
+
+  // --- Aquatone Plugin Tool (Web Flyover + Screenshots + Wappalyzer + Takeover) ---
+  async function loadAqMeta() {
+    try {
+      const r = await fetch('/api/tools/aquatone/meta');
+      const m = await r.json();
+      $('#aqMeta').textContent = `fp:${m.fingerprints_count} · ${m.screenshots_ready ? 'chromium OK' : 'no browser'}`;
+    } catch { /* ignore */ }
+  }
+
+  function renderAqPages(data) {
+    const pages = data.pages || [];
+    $('#aqStats').classList.remove('hidden');
+    $('#aqStatHosts').textContent = data.hosts_scanned ?? 0;
+    $('#aqStatLive').textContent = data.live_pages ?? 0;
+    $('#aqStatTake').textContent = data.takeovers_found ?? 0;
+    $('#aqStatShots').textContent = data.screenshots_taken ?? 0;
+
+    $('#aqOutput').innerHTML = pages.length
+      ? pages.map((p) => {
+          const stClass = !p.status ? 'pill-red' : p.status < 300 ? 'pill-green' : p.status < 400 ? 'pill-cyan' : 'pill-amber';
+          const techHtml = (p.tech || []).map((t) => `<span class="chip">${esc(t.name)}</span>`).join('');
+          const hdrs = p.headers || {};
+          return `<article class="aq-card">
+            ${p.screenshot_url ? `<a href="${esc(p.screenshot_url)}" target="_blank"><img class="aq-shot" src="${esc(p.screenshot_url)}" alt="${esc(p.url)}" /></a>` : ''}
+            <div class="aq-body">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+                <span class="pill ${stClass}">${p.status ?? (p.error || 'ERR')}</span>
+                <span class="muted">${p.latency_ms}ms</span>
+                ${p.takeover ? `<span class="pill pill-red">TAKEOVER: ${esc(p.takeover)}</span>` : ''}
+                <button class="btn btn-xs btn-ghost" onclick="window._pivotAll('${esc(p.host)}')">Pivot →</button>
+              </div>
+              <div class="aq-title"><a href="${esc(p.final_url || p.url)}" target="_blank" rel="noopener">${esc(p.title || p.url)}</a></div>
+              <div class="muted" style="font-family:var(--mono);font-size:11px;word-break:break-all;">${esc(p.url)}${p.cname ? ` · CNAME: ${esc(p.cname)}` : ''}</div>
+              ${(p.ips || []).length ? `<div class="muted" style="font-family:var(--mono);font-size:10.5px;">IP: ${esc(p.ips.join(', '))}</div>` : ''}
+              ${techHtml ? `<div class="chip-list">${techHtml}</div>` : ''}
+              ${(hdrs.server || hdrs['x-powered-by']) ? `<div class="muted" style="font-family:var(--mono);font-size:10.5px;">${esc([hdrs.server, hdrs['x-powered-by']].filter(Boolean).join(' · '))}</div>` : ''}
+            </div>
+          </article>`;
+        }).join('')
+      : '<div class="sheet empty-state" style="grid-column:1/-1;">No pages</div>';
+  }
+
+  $('#btnRunAq').addEventListener('click', async () => {
+    const targets = $('#aqInput').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!targets.length) return toast('ENTER HOSTS');
+    const btn = $('#btnRunAq');
+    btn.disabled = true; btn.textContent = '...';
+    $('#aqOutput').innerHTML = '<div class="sheet empty-state" style="grid-column:1/-1;">Probing &amp; capturing screenshots…</div>';
+    try {
+      const r = await fetch('/api/tools/aquatone/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targets,
+          ports: $('#aqPorts').value,
+          screenshots: $('#aqShots').checked,
+        }),
+      });
+      const res = await r.json();
+      state.lastModule = 'aquatone';
+      state.lastTarget = targets[0];
+      state.lastResult = res;
+      state.lastGraph = { nodes: [], edges: [] };
+      renderAqPages(res.data || {});
+      toast(`DONE · ${(res.data && res.data.live_pages) || 0} LIVE`);
+    } catch (e) {
+      $('#aqOutput').innerHTML = `<div class="sheet" style="grid-column:1/-1;"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
   });
 
   loadStatus();

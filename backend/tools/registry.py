@@ -150,6 +150,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "email", "label": "Email", "placeholder": "someone@gmail.com"}],
         ),
+        ToolSpec(
+            id="aquatone",
+            name="Aquatone",
+            category="web",
+            order=10,
+            endpoint="/api/tools/aquatone/scan",
+            method="POST",
+            input_type="domain",
+            placeholder="example.com",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "targets", "label": "Hosts", "placeholder": "example.com"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))

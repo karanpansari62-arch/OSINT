@@ -2,7 +2,7 @@
 
 Dedicated local web dashboard and FastAPI backend built strictly around **[mxrch/GHunt](https://github.com/mxrch/GHunt)** (`2.3.4 Spider Edition`).
 
-Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, and `repos/burner-email-providers` (interconnected inside one modular cyber workbench).
+Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/WhatsMyName`, `repos/check-if-email-exists`, `repos/disposable-email-domains`, `repos/burner-email-providers`, and `repos/aquatone` (interconnected inside one modular cyber workbench).
 
 ## Included GHunt Modules (6 / 6)
 
@@ -16,6 +16,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 8. **Sylva (`recon` plugin)** — Identity discovery & branching using `repos/sylva/src/sylva/data/{pgp.json,site_patterns.json}`: Branch (depth 1/2), GitHub (profile/repos/commit leaks/GPG), Reddit (profile/subreddits/comments), PGP keyservers (GitHub/GitLab/OpenPGP.org), Phone (`phonenumbers` + optional Veriphone), Domain (`tldextract`), Site Pattern cross-link scraper & masked optional API keys.
 9. **WhatsMyName (`recon` plugin)** — Live async SSE username scanner & searchable site directory using `repos/WhatsMyName/wmn-data.json` (**691** sites across **21** categories) with NSFW toggle, category filter, Save & JSON export.
 10. **Email Check (`recon` plugin — Reacher `check-if-email-exists`)** — Uses `roles.txt`, `b2c.txt`, merged **`disposable-email-domains` + `burner-email-providers`** blocklist (subdomain matching + per-source attribution) across Email Check, Sylva, and the Unified Pipeline. Includes Single, Bulk, and searchable Blocklist tabs.
+11. **Aquatone (`web` plugin)** — Visual HTTP/HTTPS flyover using `repos/aquatone` official port presets (`small`/`medium`/`large`/`xlarge`), **1,109** Wappalyzer tech fingerprints, subdomain takeover detection, DNS IPs/CNAME, security headers, and live headless **Chromium** screenshots — interconnected with the Unified Pipeline & `Auto-Chain`.
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

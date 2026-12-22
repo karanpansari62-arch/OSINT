@@ -33,5 +33,10 @@
     "url": "https://github.com/wesbos/burner-email-providers.git",
     "commit": "d676e736ceca59de826b1457878661d7f899c97e",
     "branch": "master"
+  },
+  "aquatone": {
+    "url": "https://github.com/michenriksen/aquatone.git",
+    "commit": "854a5d56fbb7a00b2e5ec80d443026c7a4ced798",
+    "branch": "master"
   }
 }

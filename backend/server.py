@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import disposable_tool, email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
+from tools import aquatone_tool, disposable_tool, email_verify_tool, pipeline, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -77,7 +77,7 @@ async def api_tools() -> Dict[str, Any]:
 @app.get("/api/pipeline/stream")
 async def api_pipeline_stream(
     query: str = Query(..., min_length=1, max_length=300),
-    tools: str = Query("ghunt,email_verify,sherlock,wmn,sylva,spiderdal"),
+    tools: str = Query("ghunt,email_verify,sherlock,wmn,sylva,spiderdal,aquatone"),
     auto_chain: bool = Query(True),
     include_nsfw: bool = Query(False),
     site_limit: int = Query(180, ge=20, le=700),
@@ -156,6 +156,37 @@ class BulkEmailVerifyRequest(BaseModel):
     emails: list[str]
     check_smtp: bool = False
     check_gravatar: bool = False
+
+
+class AquatoneScanRequest(BaseModel):
+    targets: list[str]
+    ports: str = Field(default="small", pattern="^(small|medium|large|xlarge)$")
+    screenshots: bool = True
+
+
+@app.get("/api/tools/aquatone/meta")
+async def api_aquatone_meta() -> Dict[str, Any]:
+    return aquatone_tool.get_meta()
+
+
+@app.post("/api/tools/aquatone/scan")
+async def api_aquatone_scan(req: AquatoneScanRequest) -> Dict[str, Any]:
+    data = await aquatone_tool.scan_targets(
+        targets=req.targets,
+        ports_preset=req.ports,
+        take_screenshots=req.screenshots,
+    )
+    return {"ok": True, "module": "aquatone", "target": ", ".join(req.targets[:3]), "data": data}
+
+
+@app.get("/api/tools/aquatone/screenshot/{filename}")
+async def api_aquatone_screenshot(filename: str):
+    if "/" in filename or "\\" in filename or ".." in filename or not filename.endswith(".png"):
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    path = aquatone_tool.SHOTS_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return FileResponse(str(path), media_type="image/png")
 
 
 @app.get("/api/tools/disposable/stats")

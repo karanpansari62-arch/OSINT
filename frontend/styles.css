@@ -1280,6 +1280,33 @@ details.raw-drawer pre { margin-top: 12px; }
   .unified-input-row { grid-template-columns: 1fr; }
 }
 
+/* Aquatone Gallery Grid */
+.aq-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.aq-card {
+  background: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.aq-shot {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+  border-bottom: 1px solid var(--rule-strong);
+  background: var(--paper-deep);
+}
+.aq-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.aq-title { font-family: var(--serif); font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+@media (max-width: 980px) { .aq-grid { grid-template-columns: 1fr; } }
+
 /* Toast */
 .toast {
   position: fixed;
