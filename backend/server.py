@@ -1,9 +1,12 @@
 """GHunt Dossier — Dedicated FastAPI Server for mxrch/GHunt 2.3.4 (Spider Edition)."""
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import json
+import os
+import secrets
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -32,6 +35,34 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def optional_basic_auth(request: Request, call_next: Any) -> Any:
+    """Enforce HTTP Basic Auth on all routes whenever OSINT_PASSWORD is set."""
+    expected_pass = os.environ.get("OSINT_PASSWORD", "").strip()
+    if not expected_pass or request.url.path == "/api/health":
+        return await call_next(request)
+    expected_user = os.environ.get("OSINT_USER", "admin").strip() or "admin"
+    auth = request.headers.get("authorization", "")
+    if auth.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(auth[6:].strip()).decode("utf-8")
+            user, pwd = decoded.split(":", 1)
+            if secrets.compare_digest(user, expected_user) and secrets.compare_digest(pwd, expected_pass):
+                return await call_next(request)
+        except Exception:
+            pass
+    return PlainTextResponse(
+        "Authentication required",
+        status_code=401,
+        headers={"WWW-Authenticate": 'Basic realm="OSINT Workbench"'},
+    )
+
+
+@app.get("/api/health")
+async def api_health() -> Dict[str, Any]:
+    return {"ok": True}
 
 
 class TargetRequest(BaseModel):

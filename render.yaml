@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: osint-workbench
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 8787
+      - key: OSINT_USER
+        value: admin
+      - key: OSINT_PASSWORD
+        generateValue: true
+    disk:
+      name: osint-data
+      mountPath: /app/data
+      sizeGB: 1

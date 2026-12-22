@@ -1,0 +1,12 @@
+.git
+.gitignore
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/screenshots/
+**/__pycache__/
+**/*.pyc
+.venv*
+venv
+*.m
+.env
