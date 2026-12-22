@@ -31,6 +31,7 @@
     fierce: 'Fierce',
     bluto: 'Bluto',
     recon_ng: 'Recon-ng',
+    maryam: 'Maryam',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -86,6 +87,7 @@
     if (view === 'fierce') loadFiMeta();
     if (view === 'bluto') loadBlMeta();
     if (view === 'recon_ng') loadRnMeta();
+    if (view === 'maryam') loadMyMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -1135,6 +1137,11 @@
       const bd = (d.data && d.data.data) || d.data || {};
       $('#blInput').value = d.target || '';
       renderBlResult(bd);
+    } else if (d.module === 'maryam') {
+      switchView('maryam');
+      const md = (d.data && d.data.data) || d.data || {};
+      $('#myInput').value = d.target || '';
+      renderMyResults(md);
     } else if (d.module === 'pipeline') {
       switchView('overview');
       $('#quickInput').value = d.target || '';
@@ -3116,6 +3123,115 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspace: 'default', payload: { query: $('#blInput').value.trim(), profiles: [], graph: { nodes } } }),
+    });
+    const d = await r.json();
+    if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);
+    else toast('SYNC FAILED');
+  });
+
+  // --- OWASP Maryam Plugin Tool (Meta Search + Safe OSINT/Search/Iris Catalog) ---
+  let myLastData = null;
+
+  async function loadMyMeta() {
+    try {
+      const r = await fetch('/api/tools/maryam/meta');
+      const m = await r.json();
+      $('#myMeta').textContent = `v${m.version} · ${m.catalog_count} modules · ${m.live_engines.length} live`;
+    } catch { /* ignore */ }
+  }
+
+  async function loadMyCatalog() {
+    const q = $('#myCatFilter').value.trim();
+    const cat = $('#myCatSelect').value;
+    const params = new URLSearchParams({ category: cat, q });
+    const r = await fetch(`/api/tools/maryam/catalog?${params}`);
+    const d = await r.json();
+    $('#myCatBody').innerHTML = (d.modules || []).map((m) => `
+      <tr>
+        <td class="mono">${esc(m.id)}</td>
+        <td><span class="chip">${esc(m.category)}</span></td>
+        <td class="meta-tag">${esc(m.description || m.name)}</td>
+        <td>${m.live ? '<span class="pill pill-green">live</span>' : '<span class="muted">catalog</span>'}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">No matching modules</td></tr>';
+  }
+
+  function renderMyResults(data) {
+    myLastData = data || {};
+    const items = myLastData.results || [];
+    const doms = myLastData.domains || [];
+    $('#btnMyToRn').classList.toggle('hidden', !doms.length);
+    if (!items.length) {
+      $('#mySearchOut').innerHTML = '<div class="sheet"><div class="muted">No results returned.</div></div>';
+      return;
+    }
+    const grouped = {};
+    items.forEach((it) => { (grouped[it.engine] = grouped[it.engine] || []).push(it); });
+    $('#mySearchOut').innerHTML = Object.entries(grouped).map(([eng, list]) => `
+      <div class="sheet">
+        <div class="sheet-head"><h2>${esc(eng)}</h2><span class="meta-tag">${list.length}</span></div>
+        <div class="stack-gap">
+          ${list.map((it) => `
+            <div>
+              <div class="hit-title">${it.url ? `<a href="${esc(it.url)}" target="_blank">${esc(it.title || it.url)}</a>` : esc(it.title || '')}</div>
+              ${it.snippet ? `<div class="meta-tag">${esc(it.snippet)}</div>` : ''}
+            </div>`).join('')}
+        </div>
+      </div>`).join('');
+  }
+
+  $$('#myTabs .utab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      $$('#myTabs .utab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      const mode = tab.dataset.my;
+      $('#mySearchBar').classList.toggle('hidden', mode !== 'search');
+      $('#mySearchOut').classList.toggle('hidden', mode !== 'search');
+      $('#myCatalogBar').classList.toggle('hidden', mode !== 'catalog');
+      $('#myCatalogOut').classList.toggle('hidden', mode !== 'catalog');
+      if (mode === 'catalog') loadMyCatalog();
+    });
+  });
+
+  $('#myEngines').addEventListener('change', (ev) => {
+    const inp = ev.target;
+    if (inp && inp.type === 'checkbox') inp.parentElement.classList.toggle('active', inp.checked);
+  });
+
+  $('#myCatFilter').addEventListener('input', () => loadMyCatalog());
+  $('#myCatSelect').addEventListener('change', () => loadMyCatalog());
+
+  $('#btnRunMy').addEventListener('click', async () => {
+    const query = $('#myInput').value.trim();
+    if (!query) return toast('QUERY REQUIRED');
+    const engines = $$('#myEngines input[type="checkbox"]:checked').map((el) => el.value);
+    if (!engines.length) return toast('SELECT AN ENGINE');
+    const btn = $('#btnRunMy');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/maryam/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, engines, limit: 8 }),
+      });
+      const res = await r.json();
+      if (!r.ok) return toast(res.detail || 'MARYAM ERROR');
+      renderMyResults(res.data || {});
+      state.lastModule = 'maryam';
+      state.lastResult = res;
+      toast(`MARYAM · ${(res.data || {}).total_results ?? 0} RESULTS`);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+
+  $('#btnMyToRn').addEventListener('click', async () => {
+    const doms = (myLastData && myLastData.domains) || [];
+    if (!doms.length) return;
+    const nodes = doms.map((h) => ({ id: `domain:${h}`, label: h, type: 'domain', source: 'maryam', url: `https://${h}` }));
+    const r = await fetch('/api/tools/recon-ng/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ workspace: 'default', payload: { query: $('#myInput').value.trim(), profiles: [], graph: { nodes } } }),
     });
     const d = await r.json();
     if (r.ok) toast(`SYNCED +${d.total_added} TO RECON-NG`);

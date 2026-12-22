@@ -63,5 +63,10 @@
     "url": "https://github.com/darryllane/Bluto.git",
     "commit": "25cad7ad532ab0b0f88e8eff89a87e61ed8999cb",
     "branch": "master"
+  },
+  "Maryam": {
+    "url": "https://github.com/saeeddhqan/Maryam.git",
+    "commit": "2bb4ea2c54da6fa77631ae5e87fc198221f3f204",
+    "branch": "master"
   }
 }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=bluto1" />
+  <link rel="stylesheet" href="/static/styles.css?v=maryam1" />
 </head>
 <body>
   <div class="app-shell">
@@ -871,6 +871,64 @@
         <div id="rnKeysPane" class="sheet hidden"></div>
       </section>
 
+      <!-- BUILT-IN TOOL: MARYAM -->
+      <section class="view" id="view-maryam">
+        <div class="dispatch-box">
+          <div class="underline-tabs" id="myTabs">
+            <button class="utab active" data-my="search">Meta Search</button>
+            <button class="utab" data-my="catalog">Catalog</button>
+          </div>
+
+          <div id="mySearchBar">
+            <div class="dispatch-row">
+              <input id="myInput" class="input input-lg" type="text" placeholder="query / domain / topic" autocomplete="off" />
+              <button id="btnRunMy" class="btn btn-primary btn-lg">Run</button>
+            </div>
+            <div class="toolbar-row">
+              <div class="chip-list" id="myEngines">
+                <label class="toggle-chip active"><input type="checkbox" value="duckduckgo" checked /> DuckDuckGo</label>
+                <label class="toggle-chip active"><input type="checkbox" value="wikipedia" checked /> Wikipedia</label>
+                <label class="toggle-chip active"><input type="checkbox" value="github" checked /> GitHub</label>
+                <label class="toggle-chip active"><input type="checkbox" value="reddit" checked /> Reddit</label>
+                <label class="toggle-chip active"><input type="checkbox" value="stackoverflow" checked /> StackOverflow</label>
+                <label class="toggle-chip"><input type="checkbox" value="arxiv" /> arXiv</label>
+                <label class="toggle-chip"><input type="checkbox" value="pubmed" /> PubMed</label>
+                <label class="toggle-chip"><input type="checkbox" value="crt" /> crt.sh</label>
+                <label class="toggle-chip"><input type="checkbox" value="suggest" /> Suggest</label>
+                <label class="toggle-chip"><input type="checkbox" value="dictionary" /> Dictionary</label>
+                <label class="toggle-chip"><input type="checkbox" value="rdap" /> RDAP</label>
+              </div>
+              <div class="checks">
+                <span class="meta-tag" id="myMeta">—</span>
+                <button class="btn btn-xs btn-primary-outline hidden" id="btnMyToRn">Sync → Recon-ng</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="myCatalogBar" class="hidden">
+            <div class="dispatch-row">
+              <input id="myCatFilter" class="input input-lg" type="text" placeholder="Filter osint / search / iris modules…" autocomplete="off" />
+              <select id="myCatSelect" class="select select-lg" style="max-width:140px;">
+                <option value="">All</option>
+                <option value="osint">osint</option>
+                <option value="search">search</option>
+                <option value="iris">iris</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="mySearchOut" class="stack-gap"></div>
+        <div id="myCatalogOut" class="sheet hidden" style="padding:0;">
+          <div class="table-wrap" style="border:none;max-height:520px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Module</th><th>Cat</th><th>Description</th><th>Status</th></tr></thead>
+              <tbody id="myCatBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -922,6 +980,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=bluto1"></script>
+  <script src="/static/app.js?v=maryam1"></script>
 </body>
 </html>

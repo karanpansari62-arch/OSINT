@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, maryam_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -447,6 +447,38 @@ async def api_bluto_scan(req: BlutoScanRequest) -> Dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "module": "bluto", "target": data.get("domain") or req.domain, "data": data}
+
+
+class MaryamSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=300)
+    engines: Optional[list[str]] = None
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+@app.get("/api/tools/maryam/meta")
+async def api_maryam_meta() -> Dict[str, Any]:
+    return maryam_tool.get_meta()
+
+
+@app.get("/api/tools/maryam/catalog")
+async def api_maryam_catalog(category: str = Query(""), q: str = Query("")) -> Dict[str, Any]:
+    items = maryam_tool.get_catalog()
+    cat = category.strip().lower()
+    qs = q.strip().lower()
+    if cat:
+        items = [m for m in items if m["category"] == cat]
+    if qs:
+        items = [m for m in items if qs in m["id"].lower() or qs in m["name"].lower() or qs in m["description"].lower()]
+    return {"count": len(items), "modules": items}
+
+
+@app.post("/api/tools/maryam/search")
+async def api_maryam_search(req: MaryamSearchRequest) -> Dict[str, Any]:
+    try:
+        data = await maryam_tool.run_search(query=req.query, engines=req.engines, limit=req.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "module": "maryam", "target": req.query, "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

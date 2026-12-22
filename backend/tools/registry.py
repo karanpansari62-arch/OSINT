@@ -234,6 +234,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "workspace", "label": "Workspace", "placeholder": "default"}],
         ),
+        ToolSpec(
+            id="maryam",
+            name="Maryam",
+            category="framework",
+            order=20,
+            endpoint="/api/tools/maryam/search",
+            method="POST",
+            input_type="text",
+            placeholder="query / domain / topic",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "query", "label": "Query", "placeholder": "query / domain"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))
