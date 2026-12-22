@@ -24,6 +24,7 @@
     sherlock: 'Sherlock',
     sylva: 'Sylva',
     wmn: 'WhatsMyName',
+    email_verify: 'Email Check',
     session: 'Session',
     dossiers: 'Saved',
     dynamic: 'Tool',
@@ -72,6 +73,7 @@
     if (view === 'sherlock') loadSherlockStats();
     if (view === 'sylva') loadSylvaMeta();
     if (view === 'wmn') loadWmnStats();
+    if (view === 'email_verify') loadEvMeta();
     if (view === 'dossiers') loadDossiers();
     if (view === 'session') loadStatus();
   }
@@ -409,6 +411,7 @@
     else if (mod === 'sherlock') { $('#shInput').value = val; switchView('sherlock'); $('#btnRunSh').click(); }
     else if (mod === 'sylva') { $('#sylvaInput').value = val; switchView('sylva'); $('#btnRunSylva').click(); }
     else if (mod === 'wmn') { $('#wmnInput').value = val; switchView('wmn'); $('#btnRunWmn').click(); }
+    else if (mod === 'email_verify') { $('#evInput').value = val; switchView('email_verify'); $('#btnRunEv').click(); }
     else {
       const tool = state.tools.find((t) => t.id === mod);
       if (!tool) return;
@@ -1109,6 +1112,10 @@
       $('#wmnInput').value = d.target || '';
       $('#wmnStatFound').textContent = wmnResults.filter((x) => x.status === 'found').length;
       renderWmnTable();
+    } else if (d.module === 'email_verify') {
+      switchView('email_verify');
+      $('#evInput').value = d.target || '';
+      $('#evOutput').innerHTML = renderEvResult(d.data && d.data.data ? d.data.data : d.data);
     }
     toast(`OPENED: ${d.title}`);
   };
@@ -1590,6 +1597,134 @@
     es.onerror = () => stopWmn();
   });
   $('#wmnInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunWmn').click(); });
+
+  // --- Email Check (Reacher check-if-email-exists) ---
+  async function loadEvMeta() {
+    try {
+      const r = await fetch('/api/tools/email-verify/meta');
+      const m = await r.json();
+      $('#evMeta').textContent = `roles:${m.roles_count} · b2c:${m.b2c_count}`;
+    } catch { /* ignore */ }
+  }
+
+  $$('#evTabs .utab').forEach((t) => {
+    t.addEventListener('click', () => {
+      $$('#evTabs .utab').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+      const isBulk = t.dataset.ev === 'bulk';
+      $('#evSinglePane').classList.toggle('hidden', isBulk);
+      $('#evBulkPane').classList.toggle('hidden', !isBulk);
+    });
+  });
+
+  function evBadge(status) {
+    if (status === 'safe') return '<span class="pill pill-green">SAFE</span>';
+    if (status === 'risky') return '<span class="pill pill-amber">RISKY</span>';
+    if (status === 'invalid') return '<span class="pill pill-red">INVALID</span>';
+    return '<span class="pill">UNKNOWN</span>';
+  }
+
+  function renderEvResult(d) {
+    if (!d || d.ok === false) return renderErrorCard(d || { error: 'Failed' });
+    const sx = d.syntax || {};
+    const mx = d.mx || {};
+    const sm = d.smtp || {};
+    const ms = d.misc || {};
+    const recs = mx.priorities || (mx.records || []).map((h, i) => ({ priority: i, host: h }));
+
+    return `<div class="sheet">
+      <div class="sheet-head">
+        <h2>${esc(d.input || '')}</h2>
+        <div class="filter-row">
+          ${evBadge(d.is_reachable)}
+          <span class="meta-tag">${esc(d.engine_used || 'builtin')}</span>
+          ${d.input ? `<button class="btn btn-xs btn-ghost" onclick="window._pivotEmail('${esc(d.input)}')">GHunt→</button>` : ''}
+        </div>
+      </div>
+
+      ${ms.gravatar_url ? `<div class="mb-md"><img class="portrait-frame" src="${esc(ms.gravatar_url)}" alt="Gravatar" /></div>` : ''}
+
+      <div class="kv-grid">
+        <div class="kv-item"><div class="kv-label">Syntax</div><div class="kv-val">${sx.is_valid_syntax ? 'VALID' : 'INVALID'}</div></div>
+        <div class="kv-item"><div class="kv-label">Suggestion</div><div class="kv-val">${esc(sx.suggestion || '—')}</div></div>
+        <div class="kv-item"><div class="kv-label">Accepts Mail (MX)</div><div class="kv-val">${mx.accepts_mail ? 'YES' : 'NO'}</div></div>
+        <div class="kv-item"><div class="kv-label">Disposable</div><div class="kv-val">${ms.is_disposable ? 'YES' : 'NO'}</div></div>
+        <div class="kv-item"><div class="kv-label">Role Account</div><div class="kv-val">${ms.is_role_account ? 'YES' : 'NO'}</div></div>
+        <div class="kv-item"><div class="kv-label">B2C / Free</div><div class="kv-val">${ms.is_b2c ? 'YES' : 'NO'}</div></div>
+        <div class="kv-item"><div class="kv-label">SMTP Connect</div><div class="kv-val">${sm.can_connect_smtp ? 'OK' : 'NO'}</div></div>
+        <div class="kv-item"><div class="kv-label">Deliverable</div><div class="kv-val">${sm.is_deliverable === true ? 'YES' : sm.is_deliverable === false ? 'NO' : '—'}</div></div>
+        <div class="kv-item"><div class="kv-label">Catch-All</div><div class="kv-val">${sm.is_catch_all === true ? 'YES' : sm.is_catch_all === false ? 'NO' : '—'}</div></div>
+      </div>
+
+      ${sm.error ? `<div class="info-box mt-md">${esc(sm.error)}</div>` : ''}
+
+      ${recs.length ? `<div class="mt-md"><div class="block-label">MX Records (${recs.length})</div><div class="table-wrap mt-sm"><table><thead><tr><th>Priority</th><th>Mail Host</th></tr></thead><tbody>${recs.map((x) => `<tr><td><code>${esc(x.priority)}</code></td><td><code>${esc(x.host)}</code></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    </div>${rawDrawers({ raw: d })}`;
+  }
+
+  $('#btnRunEv').addEventListener('click', async () => {
+    const email = $('#evInput').value.trim();
+    if (!email) return toast('ENTER EMAIL');
+    const btn = $('#btnRunEv');
+    btn.disabled = true; btn.textContent = '...';
+    $('#evOutput').innerHTML = '';
+    try {
+      const r = await fetch('/api/tools/email-verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          mode: $('#evMode').value,
+          check_smtp: $('#evSmtp').checked,
+          check_gravatar: $('#evGravatar').checked,
+        }),
+      });
+      const res = await r.json();
+      state.lastModule = 'email_verify';
+      state.lastTarget = email;
+      state.lastResult = res;
+      state.lastGraph = { nodes: [], edges: [] };
+      $('#evOutput').innerHTML = renderEvResult(res.data || res);
+    } catch (e) {
+      $('#evOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run';
+    }
+  });
+  $('#evInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnRunEv').click(); });
+
+  $('#btnRunEvBulk').addEventListener('click', async () => {
+    const emails = $('#evBulkInput').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!emails.length) return toast('PASTE EMAILS');
+    const btn = $('#btnRunEvBulk');
+    btn.disabled = true; btn.textContent = '...';
+    try {
+      const r = await fetch('/api/tools/email-verify/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails, check_smtp: false, check_gravatar: false }),
+      });
+      const res = await r.json();
+      state.lastModule = 'email_verify';
+      state.lastTarget = `bulk (${res.count})`;
+      state.lastResult = res;
+      state.lastGraph = { nodes: [], edges: [] };
+      $('#evOutput').innerHTML = `<div class="sheet" style="padding:0;"><div class="table-wrap" style="border:none;"><table><thead><tr><th>Status</th><th>Email</th><th>MX</th><th>Role</th><th>Disposable</th><th>B2C</th></tr></thead><tbody>${
+        (res.results || []).map((x) => `<tr>
+          <td>${evBadge(x.is_reachable)}</td>
+          <td><code>${esc(x.input)}</code></td>
+          <td>${(x.mx && x.mx.accepts_mail) ? 'YES' : 'NO'}</td>
+          <td>${(x.misc && x.misc.is_role_account) ? 'YES' : '—'}</td>
+          <td>${(x.misc && x.misc.is_disposable) ? 'YES' : '—'}</td>
+          <td>${(x.misc && x.misc.is_b2c) ? 'YES' : '—'}</td>
+        </tr>`).join('')
+      }</tbody></table></div></div>`;
+    } catch (e) {
+      $('#evOutput').innerHTML = `<div class="sheet"><div class="info-box">${esc(e.message)}</div></div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run Bulk';
+    }
+  });
 
   loadStatus();
 })();

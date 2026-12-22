@@ -136,6 +136,20 @@ def get_registered_tools(ghunt_status: Dict[str, Any]) -> Dict[str, Any]:
             builtin_view=True,
             fields=[{"name": "username", "label": "Username", "placeholder": "username"}],
         ),
+        ToolSpec(
+            id="email_verify",
+            name="Email Check",
+            category="recon",
+            order=40,
+            endpoint="/api/tools/email-verify",
+            method="POST",
+            input_type="email",
+            placeholder="someone@gmail.com",
+            requires_auth=False,
+            ready=True,
+            builtin_view=True,
+            fields=[{"name": "email", "label": "Email", "placeholder": "someone@gmail.com"}],
+        ),
     ]
 
     tools.sort(key=lambda t: (t.category, t.order))

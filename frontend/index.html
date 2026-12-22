@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GHUNT</title>
-  <link rel="stylesheet" href="/static/styles.css?v=wmn1" />
+  <link rel="stylesheet" href="/static/styles.css?v=reacher1" />
 </head>
 <body>
   <div class="app-shell">
@@ -398,6 +398,44 @@
         </div>
       </section>
 
+      <!-- BUILT-IN TOOL: EMAIL CHECK (REACHER check-if-email-exists) -->
+      <section class="view" id="view-email_verify">
+        <div class="dispatch-box">
+          <div class="underline-tabs" id="evTabs">
+            <button class="utab active" data-ev="single">Single</button>
+            <button class="utab" data-ev="bulk">Bulk</button>
+          </div>
+
+          <div id="evSinglePane" class="mt-md">
+            <div class="dispatch-row">
+              <input id="evInput" class="input input-lg" type="email" placeholder="someone@gmail.com" />
+              <select id="evMode" class="select select-lg">
+                <option value="auto" selected>Auto</option>
+                <option value="builtin">Built-in</option>
+                <option value="reacher_http">Docker :8080</option>
+                <option value="cli">CLI Binary</option>
+              </select>
+              <button id="btnRunEv" class="btn btn-primary btn-lg">Run</button>
+            </div>
+            <div class="toolbar-row">
+              <div class="checks">
+                <label class="checkbox-inline"><input type="checkbox" id="evSmtp" checked /> SMTP</label>
+                <label class="checkbox-inline"><input type="checkbox" id="evGravatar" checked /> Gravatar</label>
+              </div>
+              <span class="meta-tag" id="evMeta">—</span>
+            </div>
+          </div>
+
+          <div id="evBulkPane" class="mt-md hidden">
+            <textarea id="evBulkInput" class="input textarea" rows="5" placeholder="one@example.com&#10;two@gmail.com"></textarea>
+            <div class="toolbar-row" style="justify-content:flex-end;">
+              <button id="btnRunEvBulk" class="btn btn-primary">Run Bulk</button>
+            </div>
+          </div>
+        </div>
+        <div id="evOutput" class="stack-gap"></div>
+      </section>
+
       <!-- UNIVERSAL DYNAMIC RUNNER (auto-used by future backend/tools/registry.py plugins) -->
       <section class="view" id="view-dynamic">
         <div class="dispatch-box" id="dynamicFormWrap"></div>
@@ -449,6 +487,6 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
-  <script src="/static/app.js?v=wmn1"></script>
+  <script src="/static/app.js?v=reacher1"></script>
 </body>
 </html>

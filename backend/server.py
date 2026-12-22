@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import sherlock_tool, sylva_tool, wmn_tool
+from tools import email_verify_tool, sherlock_tool, sylva_tool, wmn_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -120,6 +120,50 @@ async def api_sylva_run(req: SylvaRequest) -> Dict[str, Any]:
         data = await sylva_tool.run_branch(req.query, depth=req.depth, settings=cfg, urls=req.urls)
 
     return {"ok": True, "module": "sylva", "mode": req.mode, "target": req.query, "data": data}
+
+
+class EmailVerifyRequest(BaseModel):
+    email: str = Field(..., min_length=1, max_length=254)
+    check_smtp: bool = True
+    check_gravatar: bool = True
+    mode: str = Field(default="auto", pattern="^(auto|builtin|reacher_http|cli)$")
+    reacher_url: str = email_verify_tool.DEFAULT_REACHER_URL
+
+
+class BulkEmailVerifyRequest(BaseModel):
+    emails: list[str]
+    check_smtp: bool = False
+    check_gravatar: bool = False
+
+
+@app.get("/api/tools/email-verify/meta")
+async def api_email_verify_meta() -> Dict[str, Any]:
+    return email_verify_tool.get_meta()
+
+
+@app.post("/api/tools/email-verify")
+async def api_email_verify(req: EmailVerifyRequest) -> Dict[str, Any]:
+    res = await email_verify_tool.verify_email(
+        email=req.email,
+        check_smtp=req.check_smtp,
+        check_gravatar=req.check_gravatar,
+        reacher_url=req.reacher_url,
+        mode=req.mode,
+    )
+    return {"ok": res.get("ok", True), "module": "email_verify", "target": req.email.strip(), "data": res}
+
+
+@app.post("/api/tools/email-verify/bulk")
+async def api_email_verify_bulk(req: BulkEmailVerifyRequest) -> Dict[str, Any]:
+    cleaned = [e.strip() for e in req.emails if e.strip()][:50]
+    import asyncio as _asyncio
+    results = await _asyncio.gather(
+        *[
+            email_verify_tool.verify_email(e, check_smtp=req.check_smtp, check_gravatar=req.check_gravatar)
+            for e in cleaned
+        ]
+    )
+    return {"ok": True, "module": "email_verify", "count": len(results), "results": list(results)}
 
 
 @app.get("/api/tools/wmn/stats")

@@ -18,5 +18,10 @@
     "url": "https://github.com/WebBreacher/WhatsMyName.git",
     "commit": "abcb19d6809f0e963e353819c571133b45b6a106",
     "branch": "main"
+  },
+  "check-if-email-exists": {
+    "url": "https://github.com/reacherhq/check-if-email-exists.git",
+    "commit": "f971568195740bf97f44658aa55384f4aff99ad3",
+    "branch": "master"
   }
 }
