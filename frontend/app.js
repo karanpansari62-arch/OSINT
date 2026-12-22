@@ -1896,6 +1896,7 @@
     bluto: 'Bluto',
     xray: 'XRay',
     gdns: 'gDNS',
+    hygiene: 'Hygiene (A–F)',
     maryam: 'Maryam',
     location: 'Location',
     vehicle: 'Vehicle',
@@ -2341,6 +2342,37 @@
           'SpiderDAL Assets',
           `${chainTag}<span class="meta-tag">${sites.length} sites · ${pkgs.length} apps</span>`,
           `<div class="chip-list">${pkgs.slice(0, 12).map((p) => `<span class="chip">${esc(p.package_name)}</span>`).join('') || '<span class="muted">No APKs</span>'}</div>`
+        );
+      } else if (tool === 'hygiene') {
+        const g = d.grade || '—';
+        const gCls = (g === 'A+' || g === 'A' || g === 'B') ? 'pill-green' : ((g === 'C' || g === 'D') ? 'pill-amber' : 'pill-red');
+        const bd = d.breakdown || {};
+        const tls = d.tls || {};
+        const findings = d.findings || [];
+        const rows = findings.map((f) => {
+          const sCls = f.severity === 'pass' ? 'pill-green' : (f.severity === 'warn' ? 'pill-amber' : 'pill-red');
+          const guideBtn = (f.owasp_slug && f.severity !== 'pass')
+            ? `<button class="btn btn-xs btn-ghost" onclick="window._openGuide('${esc(f.owasp_slug)}')">OWASP →</button>`
+            : '';
+          return `<tr>
+            <td><strong>${esc(f.check)}</strong></td>
+            <td><span class="pill ${sCls}">${esc(f.severity)}</span></td>
+            <td class="meta-tag">${esc(f.detail)}</td>
+            <td>${guideBtn}</td>
+          </tr>`;
+        }).join('');
+        addPipeIntelCard(
+          `Hygiene Grade · ${d.domain || ''}`,
+          `${chainTag}<span class="pill ${gCls}" style="font-size:12px;padding:3px 9px;">${esc(g)} · ${d.score ?? 0}/100</span>`,
+          `${kvGrid({
+            'Email Auth': `${bd.email_auth ?? 0}/${bd.email_max ?? 40}`,
+            TLS: `${bd.tls ?? 0}/${bd.tls_max ?? 25}${tls.days_left != null ? ` (${tls.days_left}d)` : ''}`,
+            Headers: `${bd.headers ?? 0}/${bd.headers_max ?? 35}`,
+            SPF: (d.spf && d.spf.policy) || '—',
+            DMARC: (d.dmarc && d.dmarc.policy) || '—',
+            DKIM: (d.dkim_selectors || []).join(', ') || 'none',
+          })}
+          <div class="table-wrap mt-md"><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th><th>Fix</th></tr></thead><tbody>${rows}</tbody></table></div>`
         );
       } else if (tool === 'phoneinfoga') {
         const loc = d.local || {};

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ghunt_engine import extract_drive_id, get_status, run_cli_module, run_spiderdal_live
 from tools.registry import get_registered_tools
-from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
+from tools import aquatone_tool, awesome_dir_tool, bluto_tool, disposable_tool, dnsrecon_tool, email_verify_tool, fierce_tool, gdns_tool, hygiene_tool, maryam_tool, owasp_guides_tool, phoneinfoga_tool, pipeline, recon_ng_tool, sherlock_tool, sylva_tool, theharvester_tool, wmn_tool, xray_tool
 import storage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -603,6 +603,19 @@ async def api_owasp_guides_read(slug: str) -> Dict[str, Any]:
 @app.get("/api/tools/awesome-dir/search")
 async def api_awesome_dir_search(q: str = Query("")) -> Dict[str, Any]:
     return awesome_dir_tool.search_directory(q)
+
+
+class HygieneCheckRequest(BaseModel):
+    target: str = Field(..., min_length=3, max_length=255)
+
+
+@app.post("/api/tools/hygiene/check")
+async def api_hygiene_check(req: HygieneCheckRequest) -> Dict[str, Any]:
+    try:
+        data = await hygiene_tool.run_hygiene_check(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "module": "hygiene", "target": data["domain"], "data": data}
 
 
 @app.get("/api/tools/aquatone/meta")

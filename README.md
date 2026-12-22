@@ -28,6 +28,7 @@ Included upstream repos: `repos/GHunt`, `repos/sherlock`, `repos/sylva`, `repos/
 20. **PhoneInfoga (`recon` plugin — `sundowndev/phoneinfoga` 2.11.0)** — Wraps `/usr/local/bin/phoneinfoga` automatically inside the Auto Case Desk for every phone number clue: local/E.164/international formats, country, optional OVH lookup, and grouped Google dork links (`Social media`, `Disposable providers`, `Reputation`, `Individuals`, `General`).
 21. **OWASP Cheat Sheet Series (`Guides` tab — `OWASP/CheatSheetSeries`)** — Searchable local reader for all **145 official defensive secure-coding & remediation cheat sheets** (CSP, HSTS, Auth, XSS/SQLi prevention, TLS, Docker, API security, etc.).
 22. **Awesome Security Directory (`Guides → Resource Directory` — `Hack-with-Github/Awesome-Hacking`)** — Read-only searchable directory of curated OSINT, AppSec, DevSecOps, detection engineering, forensics, threat-intel, and educational links (payload/exploit/cracking entries excluded).
+23. **Email/Domain Hygiene Grader (`web` plugin — Auto-wired on `domain` & `email` clues)** — Audits **SPF**, **DMARC**, **DKIM**, **TLS expiry/protocol**, and **HTTP Security Headers** (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), calculates an **`A+` to `F` grade (`0–100`)**, and links every weak/missing check straight to its matching local **OWASP Cheat Sheet**!
 
 Plus: **Saved Dossiers** archive stored locally in SQLite (`data/ghunt_dossier.db`) with **JSON / CSV / Markdown** export.
 

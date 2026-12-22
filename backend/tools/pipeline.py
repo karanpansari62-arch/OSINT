@@ -28,6 +28,7 @@ from tools import (
     email_verify_tool,
     fierce_tool,
     gdns_tool,
+    hygiene_tool,
     maryam_tool,
     phoneinfoga_tool,
     sherlock_tool,
@@ -431,6 +432,14 @@ async def stream_unified_pipeline(
 
     # --- DOMAIN (FULL INTERCONNECTED DOMAIN SUITE) ---
     if qtype == "domain":
+        yield _sse("stage", {"tool": "hygiene", "state": "running"})
+        try:
+            hy = await hygiene_tool.run_hygiene_check(q)
+            yield _sse("tool_data", {"tool": "hygiene", "data": hy})
+            yield _sse("stage", {"tool": "hygiene", "state": "done", "count": hy.get("grade", "")})
+        except Exception as exc:
+            yield _sse("tool_data", {"tool": "hygiene", "data": {"error": str(exc), "findings": []}})
+            yield _sse("stage", {"tool": "hygiene", "state": "error", "count": 0})
         if "gdns" in active:
             yield _sse("stage", {"tool": "gdns", "state": "running"})
             try:
@@ -588,6 +597,9 @@ async def stream_unified_pipeline(
     if is_email and "email_verify" in active:
         yield _sse("stage", {"tool": "email_verify", "state": "running"})
         bg_tasks["email_verify"] = asyncio.create_task(run_email_check(q))
+    if is_email:
+        yield _sse("stage", {"tool": "hygiene", "state": "running"})
+        bg_tasks["hygiene"] = asyncio.create_task(hygiene_tool.run_hygiene_check(q))
     if is_email and "ghunt" in active:
         yield _sse("stage", {"tool": "ghunt", "state": "running"})
         bg_tasks["ghunt"] = asyncio.create_task(run_ghunt_em(q))
@@ -640,6 +652,9 @@ async def stream_unified_pipeline(
             if name == "email_verify":
                 yield _sse("tool_data", {"tool": "email_verify", "data": res})
                 yield _sse("stage", {"tool": "email_verify", "state": "done", "count": res.get("is_reachable", "ok")})
+            elif name == "hygiene":
+                yield _sse("tool_data", {"tool": "hygiene", "data": res})
+                yield _sse("stage", {"tool": "hygiene", "state": "done" if res.get("ok") else "error", "count": res.get("grade", "")})
             elif name == "ghunt":
                 if res.get("ok"):
                     norm = res.get("normalized") or {}
